@@ -1,0 +1,488 @@
+# testdiff: design for v0.1
+
+Implements the v0.1 part of [INTENT.md](INTENT.md). Nothing here is built yet. Section 4 records the tool decisions, and section 5 lists the INTENT questions that are still open.
+
+## 1. Modules and boundaries
+
+| Module | Responsibility | I/O |
+|---|---|---|
+| `git` | The only module that runs git: merge-base, changed test files, rename pairs, file content at a commit | Runs git |
+| `parse` | Source text to test tree. A syntax error is returned as a value with the file path | None |
+| `match` | Pairs files (using git's rename pairs), then tests, `describe` blocks and expects | None |
+| `rules` | One function per finding kind: matched files in, findings out | None |
+| `report` | Findings to the JSON report | None |
+| `cli` | Reads args, calls the other modules in order, writes stdout and stderr, sets the exit code | Process |
+
+### Data flow
+
+```text
+args -> cli
+         |
+         |  git.compareRefs        -> changed test files + rename pairs
+         |  match.pairFiles        -> file pairs: deleted | added | compared
+         |  git.readFile           -> source text (added and compared files only)
+         |  parse.parseTestFile    -> test trees, or parse-failure
+         |  match.matchFile        -> paired, removed and added tests
+         |  rules                  -> findings
+         |  report.buildReport     -> report
+         v
+stdout / stderr / exit code
+```
+
+### Dependencies
+
+```text
+cli ---> git, parse, match, rules, report
+report ---> rules (Finding type)
+rules ----> match (matched types)
+match ----> parse (tree types), git (path types)
+```
+
+Only `cli` calls across modules. The other arrows are type-only imports, and none point back.
+
+### Consequences
+
+- A deleted file has no counterpart at HEAD, so it is not a "compared file": it is neither read nor parsed, and a syntax error in it cannot cause exit 2.
+- A syntax error in the base version of a compared file does cause exit 2, even when HEAD fixes it. This follows from the INTENT rule "parse failure in any compared file".
+- If a test file is renamed to a path that is not a test file, `git` returns it as deleted. The reverse is returned as added.
+- Rename detection uses git's default 50% similarity, passed explicitly, with no limit on file count (`-l0`). Otherwise git skips the exhaustive search in very large diffs, and renamed files would be reported as deleted.
+- A test that gains `.skip` or `.todo` gives only `test-disabled`. The `expect-count-decreased` and `literal-changed` rules skip it, using the same check as the `test-disabled` rule so the three cannot disagree.
+- `git` checks in this order: git is installed, the directory is a repo, `HEAD` has a commit, the base ref exists, a common ancestor exists. A repo without commits is therefore `git-failure`, not `bad-ref`.
+- Node exits with code 1 on an uncaught exception, which here means "findings". `cli` therefore needs a last-resort handler that turns any crash into exit 2.
+
+## 2. Types
+
+### Shared
+
+```ts
+type Result<T, E> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: E };
+
+type NonEmpty<T> = readonly [T, ...T[]];
+
+/** Path relative to the repo root, with forward slashes. */
+type RepoPath = string & { readonly __brand: "RepoPath" };
+
+/** Full hash of a commit that git has confirmed exists. */
+type CommitHash = string & { readonly __brand: "CommitHash" };
+```
+
+### Tool errors
+
+```ts
+type NotAGitRepo = { readonly kind: "not-a-git-repo"; readonly directory: string };
+type BadRef = { readonly kind: "bad-ref"; readonly ref: string };
+type ParseFailure = {
+  readonly kind: "parse-failure";
+  readonly path: RepoPath;
+  readonly side: "base" | "head";
+  readonly line: number;
+  readonly message: string;
+};
+
+type UsageError = { readonly kind: "usage-error"; readonly argument: string };
+type GitFailure = {
+  readonly kind: "git-failure";
+  readonly reason: "no-common-ancestor" | "no-commits" | "git-not-installed";
+};
+
+type ToolError = NotAGitRepo | BadRef | ParseFailure | UsageError | GitFailure;
+```
+
+Each function returns only the errors it can produce. No module throws across its boundary; a parser that throws is caught inside `parse`.
+
+### git
+
+```ts
+type Comparison = {
+  readonly baseRef: string;
+  readonly mergeBase: CommitHash;
+  readonly head: CommitHash;
+  readonly changes: ChangedTestFiles;
+};
+
+/** Each path appears in exactly one list. Every path is a test file. */
+type ChangedTestFiles = {
+  readonly added: readonly RepoPath[];
+  readonly deleted: readonly RepoPath[];
+  readonly modified: readonly RepoPath[];
+  readonly renamed: readonly RenamePair[];
+};
+
+type RenamePair = { readonly from: RepoPath; readonly to: RepoPath };
+
+declare function compareRefs(
+  directory: string,
+  baseRef: string,
+): Result<Comparison, NotAGitRepo | BadRef | GitFailure>;
+
+declare function readFile(directory: string, commit: CommitHash, path: RepoPath): string;
+```
+
+`readFile` has no error case because it is only called with paths git has just listed. A failure there is a bug, handled by the last-resort handler.
+
+### parse
+
+```ts
+type TestFile = { readonly path: RepoPath; readonly nodes: readonly TestNode[] };
+
+type TestNode = DescribeBlock | TestCase;
+
+type DescribeBlock = {
+  readonly type: "describe";
+  readonly title: string;
+  readonly line: number;
+  readonly modifiers: readonly Modifier[];
+  readonly children: readonly TestNode[];
+};
+
+type TestCase = {
+  readonly type: "test";
+  readonly title: string;
+  readonly line: number;
+  readonly modifiers: readonly Modifier[];
+  readonly body: TestBody;
+};
+
+/** Aliases are already resolved: `xit` is `skip`, `fit` is `only`. */
+type Modifier = { readonly name: "skip" | "only" | "todo"; readonly line: number };
+
+/** A test without a callback, such as `it.todo("...")`, cannot hold expects. */
+type TestBody =
+  | { readonly type: "absent" }
+  | {
+      readonly type: "present";
+      /** Body text without whitespace and comments, used to detect renamed tests. */
+      readonly fingerprint: string;
+      readonly expects: readonly Expect[];
+    };
+
+type Expect = {
+  /** Text inside `expect(...)`, without whitespace and comments. */
+  readonly argument: string;
+  readonly line: number;
+  readonly matcher: Matcher;
+};
+
+type Matcher =
+  | { readonly type: "absent" }
+  | { readonly type: "snapshot"; readonly chain: NonEmpty<string> }
+  | {
+      readonly type: "value";
+      /** For example `["not", "toBe"]`. */
+      readonly chain: NonEmpty<string>;
+      readonly expected: readonly ExpectedArgument[];
+    };
+
+type ExpectedArgument =
+  | {
+      readonly type: "literal";
+      /** Equal for equal values: `'a'` and `"a"` have the same canonical form. */
+      readonly canonical: string;
+      readonly source: string;
+    }
+  | { readonly type: "expression"; readonly source: string };
+
+declare function parseTestFile(
+  path: RepoPath,
+  side: "base" | "head",
+  source: string,
+): Result<TestFile, ParseFailure>;
+```
+
+### match
+
+```ts
+type FilePair =
+  | { readonly state: "deleted"; readonly basePath: RepoPath }
+  | { readonly state: "added"; readonly headPath: RepoPath }
+  | { readonly state: "compared"; readonly basePath: RepoPath; readonly headPath: RepoPath };
+
+/** The same pairs after parsing. A deleted file has no tree. */
+type ParsedPair =
+  | { readonly state: "deleted"; readonly basePath: RepoPath }
+  | { readonly state: "added"; readonly head: TestFile }
+  | { readonly state: "compared"; readonly base: TestFile; readonly head: TestFile };
+
+type MatchedFile =
+  | { readonly state: "deleted"; readonly basePath: RepoPath }
+  | {
+      readonly state: "added";
+      readonly headPath: RepoPath;
+      readonly tests: readonly AddedItem<TestCase>[];
+      readonly describes: readonly AddedItem<DescribeBlock>[];
+    }
+  | {
+      readonly state: "compared";
+      readonly basePath: RepoPath;
+      readonly headPath: RepoPath;
+      readonly tests: readonly TestMatch[];
+      readonly describes: readonly DescribeMatch[];
+    };
+
+/** A test or describe together with its enclosing describes, outermost first. */
+type Located<T> = { readonly node: T; readonly ancestors: readonly DescribeBlock[] };
+
+type AddedItem<T> = { readonly state: "added"; readonly head: Located<T> };
+
+type TestMatch =
+  | AddedItem<TestCase>
+  | { readonly state: "removed"; readonly base: Located<TestCase> }
+  | {
+      readonly state: "paired";
+      readonly base: Located<TestCase>;
+      readonly head: Located<TestCase>;
+      readonly expectPairs: readonly ExpectPair[];
+    };
+
+type DescribeMatch =
+  | AddedItem<DescribeBlock>
+  | {
+      readonly state: "paired";
+      readonly base: Located<DescribeBlock>;
+      readonly head: Located<DescribeBlock>;
+    };
+
+type ExpectPair = { readonly base: Expect; readonly head: Expect };
+
+declare function pairFiles(changes: ChangedTestFiles): readonly FilePair[];
+declare function matchFile(pair: ParsedPair): MatchedFile;
+```
+
+### rules and Finding
+
+`Finding` is both the output of `rules` and part of the public report.
+
+```ts
+type Finding =
+  | FileDeleted
+  | TestDeleted
+  | TestDisabled
+  | OnlyAdded
+  | ExpectCountDecreased
+  | LiteralChanged;
+
+type FileDeleted = {
+  readonly kind: "file-deleted";
+  readonly path: string;
+};
+
+type TestDeleted = {
+  readonly kind: "test-deleted";
+  readonly path: string;
+  readonly testName: string;
+  readonly basePath: string;
+  readonly baseLine: number;
+};
+
+type TestDisabled = {
+  readonly kind: "test-disabled";
+  readonly path: string;
+  readonly line: number;
+  readonly testName: string;
+  readonly modifier: "skip" | "todo";
+  readonly appliedTo: "test" | "describe";
+};
+
+type OnlyAdded = {
+  readonly kind: "only-added";
+  readonly path: string;
+  readonly line: number;
+  readonly target: { readonly type: "test" | "describe"; readonly name: string };
+};
+
+type ExpectCountDecreased = {
+  readonly kind: "expect-count-decreased";
+  readonly path: string;
+  readonly line: number;
+  readonly testName: string;
+  readonly baseCount: number;
+  readonly headCount: number;
+};
+
+type LiteralChanged = {
+  readonly kind: "literal-changed";
+  readonly path: string;
+  readonly line: number;
+  readonly testName: string;
+  readonly matcher: string;
+  readonly baseExpected: string;
+  readonly headExpected: string;
+};
+
+type FindingKind = Finding["kind"];
+type FindingOf<K extends FindingKind> = Extract<Finding, { readonly kind: K }>;
+
+/** A finding kind without a rule, or a rule returning the wrong kind, fails to compile. */
+type Rules = {
+  readonly [K in FindingKind]: (files: readonly MatchedFile[]) => readonly FindingOf<K>[];
+};
+
+declare const rules: Rules;
+```
+
+### JSON report (public contract)
+
+```ts
+type Report<F extends readonly Finding[] = readonly Finding[]> = {
+  readonly schemaVersion: 1;
+  readonly base: { readonly ref: string; readonly mergeBase: string };
+  readonly head: { readonly commit: string };
+  readonly findings: F;
+};
+
+type ReportOutcome =
+  | { readonly type: "clean"; readonly report: Report<readonly []> }
+  | { readonly type: "findings"; readonly report: Report<NonEmpty<Finding>> };
+
+declare function buildReport(
+  comparison: Comparison,
+  findings: readonly Finding[],
+): ReportOutcome;
+```
+
+| Field | Meaning |
+|---|---|
+| `schemaVersion` | Always `1`. Changes only when an existing field is removed or changes meaning |
+| `base.ref` | The base ref as given, or `main` |
+| `base.mergeBase` | Full hash of the merge-base commit that was compared |
+| `head.commit` | Full hash of `HEAD` |
+| `findings` | Sorted by `path`, then line, then `kind`. Empty when there are none |
+| `kind` | The finding kind. Decides which other fields are present |
+| `path` | Path at HEAD, relative to the repo root. For `file-deleted`, the path at the merge-base |
+| `line` | 1-based line at HEAD: the modifier for `test-disabled` and `only-added`, the test for `expect-count-decreased`, the expect for `literal-changed` |
+| `testName` | `describe` chain and title joined with ` > ` |
+| `basePath`, `baseLine` | Where a deleted test was at the merge-base. `basePath` differs from `path` if the file was renamed |
+| `modifier`, `appliedTo` | Which modifier disabled the test, and whether it is on the test itself or an enclosing `describe` |
+| `target` | What carries the new `.only`, with its name in the same form as `testName` |
+| `baseCount`, `headCount` | Number of `expect()` calls before and after |
+| `matcher` | Matcher chain, for example `not.toBe` |
+| `baseExpected`, `headExpected` | Source text of the matcher arguments before and after. Text is used because JSON cannot represent `undefined` |
+
+Consumers must ignore fields and finding kinds they do not know. A non-empty `findings` array always means exit code 1.
+
+### cli and exit codes
+
+```ts
+type Outcome = ReportOutcome | { readonly type: "tool-error"; readonly error: ToolError };
+
+/** A new outcome type without an exit code fails to compile. */
+type ExitCodes = {
+  readonly [T in Outcome["type"]]: { clean: 0; findings: 1; "tool-error": 2 }[T];
+};
+
+/** A new tool error without a message fails to compile. */
+type ErrorMessages = {
+  readonly [K in ToolError["kind"]]: (error: Extract<ToolError, { readonly kind: K }>) => string;
+};
+
+declare const exitCodes: ExitCodes;
+declare const errorMessages: ErrorMessages;
+
+type Options = { readonly baseRef: string };
+
+declare function parseArgs(args: readonly string[]): Result<Options, UsageError>;
+declare function run(args: readonly string[], directory: string): Outcome;
+```
+
+| Outcome | stdout | stderr | Exit code |
+|---|---|---|---|
+| `clean` | Report | Empty | 0 |
+| `findings` | Report | Empty | 1 |
+| `tool-error` | Empty | Message | 2 |
+
+### States the types rule out
+
+- A clean outcome with findings, or a findings outcome without any
+- A `todo` without a callback that has expects
+- A removed test or file with data from HEAD
+- A finding with fields from another kind
+- A relative ref used where a resolved commit is required
+
+Not expressible in types, so covered by tests: `headCount < baseCount`, and each path being in only one `ChangedTestFiles` list.
+
+### How v0.2 fits into schemaVersion 1
+
+v0.2 adds a top-level `allowed` array. Each entry holds a finding and its required, non-empty reason. `findings` keeps only what is not allowed, so "non-empty `findings` means exit code 1" stays true for tools written against v0.1. An optional `allowed` field on each finding would also be additive, but it would break that guarantee.
+
+`allow-missing-reason` becomes a new kind in `findings`, which the "ignore unknown kinds" rule already permits.
+
+## 3. Fixtures
+
+Each fixture is a directory named after its INTENT number, for example `fixtures/03-expect-removed/`:
+
+| Entry | Content | Required |
+|---|---|---|
+| `base/` | Complete file tree of the base commit on `main` | Yes |
+| `head/` | Complete file tree of the head commit on the branch. A file missing here is deleted | Yes |
+| `main-later/` | Complete file tree of a later commit on `main` (41) | No |
+| `uncommitted/` | Files written after the head commit and left uncommitted (42) | No |
+| `expected.json` | Expected exit code, expected findings, and optional CLI args (14, 45) | Yes |
+
+- **Run:** a script creates a temporary repo, commits `base/`, creates a branch, commits `head/`, and applies the optional steps. The test then runs the built CLI as a separate process.
+- **Assertions:** exit code and the exact list of finding kinds, so an extra finding fails the test. `expected.json` may also give any other finding fields to check. For exit 2 the test requires empty stdout and the expected error on stderr.
+- **No repo:** fixture 43 sets a flag in `expected.json` to copy `base/` without creating a git repo.
+- **No common ancestor:** fixture 46 sets a flag to commit `head/` on a branch with its own root commit.
+- **No commits:** fixture 47 sets a flag to create the git repo and copy `base/` into it without committing anything. `head/` is not used.
+- **No git:** fixture 48 sets a flag to run the CLI with a `PATH` that does not contain git. The repo is built normally first, and the CLI is started by the full path to Node, so only git is missing.
+- **File names:** fixture sources end in `.txt` (`sum.test.ts.txt`), removed when the repo is built. Otherwise the test runner would collect them, and testdiff run on its own repo would report them.
+- **Isolation:** global and system git config are disabled, and the author, dates and default branch are fixed.
+- **Renames:** files in fixtures 8 and 28 must be long enough to stay above git's 50% similarity.
+
+Fixtures prove behaviour end to end. `parse`, `match` and `rules` also get unit tests for rules without a fixture, such as duplicate titles and each kind of literal.
+
+## 4. Decisions
+
+All accepted on 2026-12-17. The options stay here as the reason for each choice.
+
+Versions and support dates were checked on 2026-12-17 in the npm registry, the Node release schedule and project documentation.
+
+### D1. Parser
+
+| Option | For | Against |
+|---|---|---|
+| `@babel/parser` 8.1.8 | Documented API. Plain JavaScript with one direct dependency. Throws on invalid code by default, which maps directly to `parse-failure` | Separate implementation of TypeScript syntax, so new syntax may arrive later. Requires Node `^22.18.0 \|\| >=24.11.0` |
+| TypeScript 7 API | The official parser | The package root exports only the version. The API is under `./unstable/*`, the project README lists it as "not ready", and the documented example needs a project and a virtual file system |
+| TypeScript 6 API | The official parser with the established compiler API | Ties testdiff to the previous major version. `parseDiagnostics` on a source file is marked internal, so syntax errors need a longer route |
+| `oxc-parser` 0.163.0 | Native parser, built for speed | Version 0.x. Platform-specific binaries, with a documented npm install bug before npm 11.3.0 |
+
+**Decision:** `@babel/parser`.
+
+### D2. Calling git
+
+| Option | For | Against |
+|---|---|---|
+| `child_process`, synchronous | No dependency. Full control over flags and NUL-separated output. No promises to forget | We parse git output ourselves. Files are read one after another |
+| `child_process`, asynchronous | Same, and can read files in parallel | More complex, with no proven need |
+| `simple-git` 4.3.0 | Ready-made wrapper | Five direct dependencies for a handful of commands |
+
+**Decision:** synchronous `child_process`, always with an argument array and no shell. The base ref is user input, so it goes after `--end-of-options`.
+
+### D3. Node, package manager, test runner
+
+| Subject | Options | Decision |
+|---|---|---|
+| Node | `^22.18.0 \|\| >=24.11.0`: widest range Babel 8 allows, but 22 ends 2027-04-30. `>=24.11.0`: supported until 2028-04-30, but the current machine has 22.22.3 | `^22.18.0 \|\| >=24.11.0`, dropping 22 when its support ends |
+| Package manager | npm: comes with Node. pnpm: stricter about undeclared dependencies, but one more tool to install | npm |
+| Test runner | Vitest 5.1.2: reads TypeScript, and its own syntax is what testdiff checks, so testdiff can check its own tests. `node:test`: no dependency, but its assertions are not `expect()`, so testdiff could not check them | Vitest |
+
+### D4. Lint and type checking
+
+| Option | For | Against |
+|---|---|---|
+| TypeScript 7 and Biome | Current compiler. One lint and format tool | Fewer type-aware rules than typescript-eslint (not verified) |
+| TypeScript 6, ESLint and typescript-eslint | Established type-aware rules | typescript-eslint 8.76.0 requires TypeScript below 6.1.0. More packages and configuration |
+
+**Decision:** TypeScript 7 and Biome. Exhaustiveness here comes from the compiler, and synchronous code removes the main need for type-aware lint. Enable `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitReturns` and `noFallthroughCasesInSwitch`, and treat lint warnings as errors. Module boundaries are enforced with Biome's `noRestrictedImports`.
+
+## 5. Open INTENT questions
+
+A1-A4 and A9 were answered on 2026-12-17 and are now rules in INTENT.md. A9: `expect.soft(...)` counts as an `expect` call. `expect.soft(x)` is treated the same as `expect(x)`, so switching between them is neither a removed nor an unmatched expect. Each question below is answered before the rule that needs it is written.
+
+| # | Question | Why it is unclear | Recommendation |
+|---|---|---|---|
+| A5 | A `describe.only` that existed at the base is given a new title. Is its `.only` new? | INTENT defines renames for files and tests, not for `describe` | No. Treat two `describe` blocks as the same one when their tests are paired |
+| A6 | Does a test that was already skipped give a finding when it becomes `.todo`, or when its `describe` also becomes `.skip`? | It "gains" a modifier but was already disabled | No. It did not run before, so nothing was weakened |
+| A7 | Do `it.skipIf(...)`, `it.runIf(...)` and the Vitest option `{ skip: true }` count as disabling? | INTENT names only `.skip`, `.todo` and the aliases | `{ skip: true }` yes, because it means the same as `.skip`. `skipIf` and `runIf` no, because the result depends on a condition |
+| A8 | How are tests with a computed title (`it(name, ...)`) matched? | Matching by title assumes fixed text | By the source text of the title. Equal titles pair in source order, as for other duplicates |
