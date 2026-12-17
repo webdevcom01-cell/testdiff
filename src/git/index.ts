@@ -30,6 +30,9 @@ export type RenamePair = { readonly from: RepoPath; readonly to: RepoPath };
 // Node's 1 MB default is too small for large diffs and generated test files.
 const maxOutputBytes = 256 * 1024 * 1024;
 
+/** SHA-1 or SHA-256. */
+const fullHashPattern = /^([0-9a-f]{40}|[0-9a-f]{64})$/;
+
 /** `path` is relative to the repo root, with forward slashes. */
 export function isTestFile(path: string): boolean {
   const directories = path.split("/");
@@ -107,7 +110,7 @@ function resolveCommit(directory: string, ref: string): CommitHash | undefined {
 function commitFrom({ exitCode, stdout }: GitOutput): CommitHash | undefined {
   const hash = stdout.trimEnd();
   // The exit code is not enough: rev-parse accepts `^main` and prints `^<hash>`.
-  return exitCode === 0 && /^[0-9a-f]+$/.test(hash) ? toCommitHash(hash) : undefined;
+  return exitCode === 0 && fullHashPattern.test(hash) ? toCommitHash(hash) : undefined;
 }
 
 function listChangedTestFiles(
@@ -122,6 +125,9 @@ function listChangedTestFiles(
     "--find-renames=50%",
     "-l0",
     "--no-ext-diff",
+    "--no-color",
+    // `diff.relative` would hide files outside the current directory and shorten the other paths.
+    "--no-relative",
     mergeBase,
     head,
   ]);
