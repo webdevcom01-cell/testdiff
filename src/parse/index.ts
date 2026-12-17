@@ -1,4 +1,6 @@
+import { type ParserOptions, type ParserPlugin, parse } from "@babel/parser";
 import type { NonEmpty, RepoPath, Result } from "../shared/types.js";
+import { buildTestTree } from "./test-tree.js";
 
 export type ParseFailure = {
   readonly kind: "parse-failure";
@@ -67,11 +69,66 @@ export type ExpectedArgument =
     }
   | { readonly type: "expression"; readonly source: string };
 
-// Stub until the parser is added in Step 2.
 export function parseTestFile(
   path: RepoPath,
-  _side: "base" | "head",
-  _source: string,
+  side: "base" | "head",
+  source: string,
 ): Result<TestFile, ParseFailure> {
-  return { ok: true, value: { path, nodes: [] } };
+  try {
+    const file = parse(source, parserOptions(path));
+    return { ok: true, value: { path, nodes: buildTestTree(source, file) } };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      ok: false,
+      error: { kind: "parse-failure", path, side, line: errorLine(error), message },
+    };
+  }
+}
+
+function parserOptions(path: RepoPath): ParserOptions {
+  const extension = path.slice(path.lastIndexOf(".") + 1);
+  return {
+    errorRecovery: false,
+    tokens: true,
+    plugins: pluginsFor(extension),
+    sourceType: sourceTypeFor(extension),
+  };
+}
+
+function pluginsFor(extension: string): ParserPlugin[] {
+  switch (extension) {
+    case "ts":
+    case "mts":
+    case "cts":
+      // Without "jsx": it would reject type assertions such as `<User>value`.
+      return ["typescript"];
+    case "tsx":
+      return ["typescript", "jsx"];
+    default:
+      return ["jsx"];
+  }
+}
+
+function sourceTypeFor(extension: string): "module" | "commonjs" | "unambiguous" {
+  switch (extension) {
+    case "mjs":
+    case "mts":
+      return "module";
+    case "cjs":
+    case "cts":
+      return "commonjs";
+    default:
+      return "unambiguous";
+  }
+}
+
+function errorLine(error: unknown): number {
+  if (error instanceof Error && "loc" in error) {
+    const { loc } = error;
+    if (typeof loc === "object" && loc !== null && "line" in loc && typeof loc.line === "number") {
+      return loc.line;
+    }
+  }
+  return 1;
 }
