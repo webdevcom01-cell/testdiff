@@ -8,6 +8,7 @@
     "exactOptionalPropertyTypes": true,
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
+    "types": ["node"],
     "noEmit": true
   },
   "include": ["src", "test"]
