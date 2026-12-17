@@ -12,6 +12,7 @@ Implements the v0.1 part of [INTENT.md](INTENT.md). Nothing here is built yet. S
 | `rules` | One function per finding kind: matched files in, findings out | None |
 | `report` | Findings to the JSON report | None |
 | `cli` | Reads args, calls the other modules in order, writes stdout and stderr, sets the exit code | Process |
+| `shared` | Types only: the Shared types in section 2. No runtime code, imports nothing | None |
 
 ### Data flow
 
@@ -33,10 +34,12 @@ stdout / stderr / exit code
 
 ```text
 cli ---> git, parse, match, rules, report
-report ---> rules (Finding type)
+report ---> rules (Finding type), git (Comparison type)
 rules ----> match (matched types)
 match ----> parse (tree types), git (path types)
 ```
+
+Every module may also import types from `shared`.
 
 Only `cli` calls across modules. The other arrows are type-only imports, and none point back.
 
@@ -385,6 +388,8 @@ type Options = { readonly baseRef: string };
 declare function parseArgs(args: readonly string[]): Result<Options, UsageError>;
 declare function run(args: readonly string[], directory: string): Outcome;
 ```
+
+The base ref is passed as `--base <ref>` only. Any other argument is `usage-error`.
 
 | Outcome | stdout | stderr | Exit code |
 |---|---|---|---|
