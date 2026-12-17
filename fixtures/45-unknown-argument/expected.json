@@ -1,0 +1,6 @@
+{
+  "exitCode": 2,
+  "findings": [],
+  "args": ["--unknown"],
+  "errorKind": "usage-error"
+}

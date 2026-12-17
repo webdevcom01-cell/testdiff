@@ -1,0 +1,4 @@
+{
+  "exitCode": 1,
+  "findings": [{ "kind": "file-deleted", "path": "src/__tests__/sum.ts" }]
+}

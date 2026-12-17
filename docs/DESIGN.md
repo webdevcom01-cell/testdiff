@@ -36,7 +36,7 @@ stdout / stderr / exit code
 cli ---> git, parse, match, rules, report
 report ---> rules (Finding type), git (Comparison type)
 rules ----> match (matched types)
-match ----> parse (tree types), git (path types)
+match ----> parse (tree types), git (ChangedTestFiles type)
 ```
 
 Every module may also import types from `shared`.
@@ -51,6 +51,7 @@ Only `cli` calls across modules. The other arrows are type-only imports, and non
 - Rename detection uses git's default 50% similarity, passed explicitly, with no limit on file count (`-l0`). Otherwise git skips the exhaustive search in very large diffs, and renamed files would be reported as deleted.
 - One predicate in `rules` decides whether a test is disabled, directly or through an enclosing `describe`. `expect-count-decreased` and `literal-changed` skip any test that is disabled at HEAD. `test-disabled` reports a test that is disabled at HEAD but was not at the base.
 - `git` checks in this order: git is installed, the directory is a repo, `HEAD` has a commit, the base ref exists, a common ancestor exists. A repo without commits is therefore `git-failure`, not `bad-ref`.
+- Paths are always relative to the repo root, even when the CLI runs in a subdirectory or the user sets `diff.relative`. `git diff` therefore gets `--no-relative`.
 - Node exits with code 1 on an uncaught exception, which here means "findings". `cli` therefore needs a last-resort handler that turns any crash into exit 2.
 
 ## 2. Types
@@ -351,7 +352,7 @@ declare function buildReport(
 | `base.ref` | The base ref as given, or `main` |
 | `base.mergeBase` | Full hash of the merge-base commit that was compared |
 | `head.commit` | Full hash of `HEAD` |
-| `findings` | Sorted by `path`, then line, then `kind`. Empty when there are none |
+| `findings` | Sorted by `path`, then line, then `kind`. A finding without `line` sorts as line 0. Empty when there are none |
 | `kind` | The finding kind. Decides which other fields are present |
 | `path` | Path at HEAD, relative to the repo root. For `file-deleted`, the path at the merge-base |
 | `line` | 1-based line at HEAD: the modifier for `test-disabled` and `only-added`, the test for `expect-count-decreased`, the expect for `literal-changed` |
@@ -396,6 +397,8 @@ The base ref is passed as `--base <ref>` only. Any other argument is `usage-erro
 | `clean` | Report | Empty | 0 |
 | `findings` | Report | Empty | 1 |
 | `tool-error` | Empty | Message | 2 |
+
+The stderr format for tool errors is `testdiff: <kind>: <message>`.
 
 ### States the types rule out
 

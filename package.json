@@ -11,7 +11,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "lint": "biome ci --error-on-warnings",
     "build": "tsc -p tsconfig.build.json",
-    "test": "vitest run"
+    "test": "npm run build && vitest run"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
