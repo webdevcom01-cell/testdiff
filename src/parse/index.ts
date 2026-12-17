@@ -116,7 +116,7 @@ function sourceTypeFor(extension: string): "module" | "commonjs" | "unambiguous"
     case "mts":
       return "module";
     case "cjs":
-    case "cts":
+      // Not for "cts": TypeScript allows `import` there, and Babel rejects it in "commonjs".
       return "commonjs";
     default:
       return "unambiguous";

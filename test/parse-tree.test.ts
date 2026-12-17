@@ -106,6 +106,8 @@ describe("curried forms", () => {
     { form: "it.skip.each([1, 2])", names: ["skip"] },
     { form: `it.skip.each\`a\n\${1}\``, names: ["skip"] },
     { form: "xit.each([1, 2])", names: ["skip"] },
+    { form: "test.for([1, 2])", names: [] },
+    { form: "it.skip.for([1])", names: ["skip"] },
     { form: "it.skipIf(slow)", names: [] },
     { form: "it.runIf(slow)", names: [] },
     { form: "it.only.runIf(slow)", names: ["only"] },
@@ -124,6 +126,23 @@ describe("curried forms", () => {
     expect(outline(parseNodes(`${form}("a", () => { it("b", () => {}); });`))).toEqual([
       ["a", ["b"]],
     ]);
+  });
+
+  test.each([
+    "const myTest = test.extend({ a: 1 });",
+    "test.beforeEach(() => {});",
+    "test.afterEach(() => {});",
+    "test.scoped({ a: 1 });",
+    `it.each.skip([1])("a", () => {});`,
+    `it.skipIf(slow).each([1])("a", () => {});`,
+    "test.for([1, 2]);",
+  ])("%s produces no nodes", (source) => {
+    expect(parseNodes(source)).toEqual([]);
+  });
+
+  test("failing and shuffle are allowed in a chain", () => {
+    expect(parseOne(`it.failing("a", () => {});`).type).toBe("test");
+    expect(parseOne(`describe.shuffle.skip("a", () => {});`).modifiers).toHaveLength(1);
   });
 
   test("an inner curried call alone is not a test", () => {
@@ -243,6 +262,7 @@ describe("languages", () => {
     { path: "a.test.ts", source: `const x = <User>y; it("a", (): void => {});` },
     { path: "a.test.mts", source: `const x: number = await y; it("a", () => {});` },
     { path: "a.test.cts", source: `const x: number = require("x"); it("a", () => {});` },
+    { path: "import.test.cts", source: `import { it } from "vitest"; it("a", () => {});` },
     { path: "a.test.tsx", source: `const x: Node = <b>hi</b>; it("a", () => {});` },
     { path: "a.test.js", source: `const x = <b>hi</b>; it("a", () => {});` },
     { path: "a.test.jsx", source: `import x from "x"; it("a", () => { <b />; });` },

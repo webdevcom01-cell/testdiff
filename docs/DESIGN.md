@@ -128,6 +128,25 @@ declare function readFile(directory: string, commit: CommitHash, path: RepoPath)
 
 ### parse
 
+Recognised syntax:
+
+- **Base names:** `it`, `test`, `describe`. Aliases: `xit`, `xtest` and `xdescribe` are `skip`; `fit` and `fdescribe` are `only`.
+- **Chain properties:** `skip`, `only`, `todo`, `concurrent`, `sequential`, `fails`, `failing`, `shuffle`, in any order. Only `skip`, `only` and `todo` become modifiers.
+- **Curried forms:** the chain may end in one of `each`, `for`, `skipIf` or `runIf`, as in `it.skip.each(table)(title, fn)`. `each` and `for` also accept a tagged template, and are one test case. `skipIf` and `runIf` add no modifier.
+- **Anything else is not a test:** a call with any other property in its chain (`test.extend`, `test.beforeEach`), or with a curried property that is not last (`it.each.skip`), produces no node.
+- **Options:** `{ skip: true }` among the arguments is a `skip` modifier.
+- **Parser options per extension:**
+
+| Extension | Plugins | `sourceType` |
+|---|---|---|
+| `ts` | `typescript` | `unambiguous` |
+| `tsx` | `typescript`, `jsx` | `unambiguous` |
+| `mts` | `typescript` | `module` |
+| `cts` | `typescript` | `unambiguous` |
+| `js`, `jsx` | `jsx` | `unambiguous` |
+| `mjs` | `jsx` | `module` |
+| `cjs` | `jsx` | `commonjs` |
+
 ```ts
 type TestFile = { readonly path: RepoPath; readonly nodes: readonly TestNode[] };
 

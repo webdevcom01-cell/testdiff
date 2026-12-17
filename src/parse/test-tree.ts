@@ -25,12 +25,31 @@ const baseNames: ReadonlyMap<string, BaseName> = new Map<string, BaseName>([
   ["fdescribe", { type: "describe", modifier: "only" }],
 ]);
 
+const chainProperties: ReadonlySet<string> = new Set([
+  "skip",
+  "only",
+  "todo",
+  "concurrent",
+  "sequential",
+  "fails",
+  "failing",
+  "shuffle",
+]);
+
+/** Properties that take an argument first and return the function that takes the title. */
+const curriedProperties: ReadonlyMap<string, "table" | "condition"> = new Map([
+  ["each", "table"],
+  ["for", "table"],
+  ["skipIf", "condition"],
+  ["runIf", "condition"],
+]);
+
 /** What is called, for example `it.skip.each(table)` in `it.skip.each(table)(title, fn)`. */
 type Chain = {
   readonly type: TestNode["type"];
   readonly modifiers: readonly Modifier[];
-  /** Absent after a curried call: `it.each(table)` takes the title next, `it.each` does not. */
-  readonly lastProperty?: string;
+  /** What comes next: more properties or the title, the argument of a curried form, or the title. */
+  readonly next: "property-or-title" | "table" | "condition" | "title";
 };
 
 export function buildTestTree(source: string, file: ParseResult): readonly TestNode[] {
@@ -74,7 +93,7 @@ type TestCall = {
 function readTestCall(call: CallExpression): TestCall | undefined {
   const chain = readChain(call.callee);
   const [title, ...options] = call.arguments;
-  if (chain === undefined || isCurried(chain) || title === undefined) {
+  if (chain === undefined || awaitsArgument(chain) || title === undefined) {
     return undefined;
   }
   return { call, chain, title, options };
@@ -88,38 +107,47 @@ function readChain(callee: Callee): Chain | undefined {
         return undefined;
       }
       const { type, modifier } = base;
-      return { type, modifiers: modifier ? [{ name: modifier, line: lineOf(callee) }] : [] };
+      const modifiers = modifier ? [{ name: modifier, line: lineOf(callee) }] : [];
+      return { type, modifiers, next: "property-or-title" };
     }
     case "MemberExpression": {
       const chain = readChain(callee.object);
-      if (chain === undefined || callee.computed || callee.property.type !== "Identifier") {
+      if (chain?.next !== "property-or-title" || callee.computed) {
         return undefined;
       }
-      const { name } = callee.property;
-      const modifiers = isModifierName(name)
-        ? [...chain.modifiers, { name, line: lineOf(callee.property) }]
-        : chain.modifiers;
-      return { type: chain.type, modifiers, lastProperty: name };
+      return callee.property.type === "Identifier"
+        ? extendChain(chain, callee.property.name, lineOf(callee.property))
+        : undefined;
     }
     case "CallExpression": {
       const chain = readChain(callee.callee);
-      return chain !== undefined && isCurried(chain) ? afterCurriedCall(chain) : undefined;
+      return chain !== undefined && awaitsArgument(chain) ? { ...chain, next: "title" } : undefined;
     }
     case "TaggedTemplateExpression": {
       const chain = readChain(callee.tag);
-      return chain?.lastProperty === "each" ? afterCurriedCall(chain) : undefined;
+      return chain?.next === "table" ? { ...chain, next: "title" } : undefined;
     }
     default:
       return undefined;
   }
 }
 
-function isCurried({ lastProperty }: Chain): boolean {
-  return lastProperty === "each" || lastProperty === "skipIf" || lastProperty === "runIf";
+function extendChain(chain: Chain, name: string, line: number): Chain | undefined {
+  const argument = curriedProperties.get(name);
+  if (argument !== undefined) {
+    return { ...chain, next: argument };
+  }
+  // Other properties, such as `extend` and `beforeEach`, do not define a test.
+  if (!chainProperties.has(name)) {
+    return undefined;
+  }
+  return isModifierName(name)
+    ? { ...chain, modifiers: [...chain.modifiers, { name, line }] }
+    : chain;
 }
 
-function afterCurriedCall({ type, modifiers }: Chain): Chain {
-  return { type, modifiers };
+function awaitsArgument({ next }: Chain): boolean {
+  return next === "table" || next === "condition";
 }
 
 function isModifierName(name: string): name is Modifier["name"] {
