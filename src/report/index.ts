@@ -1,0 +1,43 @@
+import type { Comparison } from "../git/index.js";
+import type { Finding } from "../rules/index.js";
+import type { NonEmpty } from "../shared/types.js";
+
+export type Report<F extends readonly Finding[] = readonly Finding[]> = {
+  readonly schemaVersion: 1;
+  readonly base: { readonly ref: string; readonly mergeBase: string };
+  readonly head: { readonly commit: string };
+  readonly findings: F;
+};
+
+export type ReportOutcome =
+  | { readonly type: "clean"; readonly report: Report<readonly []> }
+  | { readonly type: "findings"; readonly report: Report<NonEmpty<Finding>> };
+
+export function buildReport(comparison: Comparison, findings: readonly Finding[]): ReportOutcome {
+  const header: Omit<Report, "findings"> = {
+    schemaVersion: 1,
+    base: { ref: comparison.baseRef, mergeBase: comparison.mergeBase },
+    head: { commit: comparison.head },
+  };
+  const sorted = findings.toSorted(compareFindings);
+  return isNonEmpty(sorted)
+    ? { type: "findings", report: { ...header, findings: sorted } }
+    : { type: "clean", report: { ...header, findings: [] } };
+}
+
+function compareFindings(a: Finding, b: Finding): number {
+  return compareText(a.path, b.path) || lineOf(a) - lineOf(b) || compareText(a.kind, b.kind);
+}
+
+// Not localeCompare: the order must not depend on the machine's locale.
+function compareText(a: string, b: string): number {
+  return a === b ? 0 : a < b ? -1 : 1;
+}
+
+function lineOf(finding: Finding): number {
+  return "line" in finding ? finding.line : 0;
+}
+
+function isNonEmpty<T>(items: readonly T[]): items is NonEmpty<T> {
+  return items.length > 0;
+}

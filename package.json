@@ -1,0 +1,22 @@
+{
+  "name": "testdiff",
+  "type": "module",
+  "bin": {
+    "testdiff": "dist/cli/main.js"
+  },
+  "engines": {
+    "node": "^22.18.0 || >=24.11.0"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "biome ci --error-on-warnings",
+    "build": "tsc -p tsconfig.build.json",
+    "test": "npm run build && vitest run"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "22.18.13",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

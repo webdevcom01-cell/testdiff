@@ -1,0 +1,6 @@
+{
+  "exitCode": 2,
+  "findings": [],
+  "errorKind": "not-a-git-repo",
+  "setup": { "noRepo": true }
+}

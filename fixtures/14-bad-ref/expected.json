@@ -1,0 +1,6 @@
+{
+  "exitCode": 2,
+  "findings": [],
+  "args": ["--base", "does-not-exist"],
+  "errorKind": "bad-ref"
+}

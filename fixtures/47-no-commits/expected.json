@@ -1,0 +1,7 @@
+{
+  "exitCode": 2,
+  "findings": [],
+  "errorKind": "git-failure",
+  "errorReason": "no-commits",
+  "setup": { "noCommits": true }
+}
