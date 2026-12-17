@@ -27,18 +27,22 @@ v1 ships in two steps. Every "Done when" item and every fixture is marked with i
 |---|---|
 | `file-deleted` | A test file is gone and git rename detection finds no new test file for it. Its tests are not also reported one by one. |
 | `test-deleted` | A test case is gone from a file that still exists, and it was not renamed. |
-| `test-disabled` | A test that existed at the base gains `.skip` or `.todo`, directly, through an enclosing `describe`, or through an alias. Such a test is not also checked for `expect-count-decreased` or `literal-changed`. |
+| `test-disabled` | A test that existed at the base gains `.skip` or `.todo`, directly, through an enclosing `describe`, or through an alias. A test that was already disabled at the base does not trigger this finding when it switches between `.skip` and `.todo`, or when an enclosing `describe` also becomes `.skip`. |
 | `only-added` | A new `.only` appears on any test or `describe`, including brand-new ones. |
 | `expect-count-decreased` | A matched test case has fewer `expect()` calls than at the base. |
 | `literal-changed` | In a matched `expect`, both base and head have a literal at the same argument position and the two differ. With several arguments, one such position is enough. |
 | `allow-missing-reason` | An allow marker or a `.testdiff-allow` entry was added without a reason. |
 
-Aliases: `xit`, `xtest` and `xdescribe` count as `.skip`; `fit` and `fdescribe` count as `.only`.
+Aliases: `xit`, `xtest` and `xdescribe` count as `.skip`; `fit` and `fdescribe` count as `.only`. The Vitest option `{ skip: true }` counts as `.skip`.
+
+Any test that is disabled at HEAD, whether newly disabled or already disabled at the base, is skipped by `expect-count-decreased` and `literal-changed`.
 
 ### Matching rules
 
 - **Files:** by path, or by git rename detection. A renamed file is compared old path to new path.
 - **Test cases:** by `describe` chain and title; duplicates pair in source order. `it.each` is one test case.
+- **Computed titles**, such as `it(name, ...)`: by the source text of the title with whitespace and comments ignored; duplicates pair in source order.
+- **Describe blocks:** by `describe` chain and title only. Renamed `describe` blocks are not detected, so renaming an existing `describe.only` is reported as `only-added`.
 - **Renamed tests:** a missing test and a new test in the same file with an identical body are one renamed test, not a deletion. Whitespace and comments are ignored. Each new test can account for only one missing test.
 - **Expects:** by the same `expect(...)` argument and the same matcher chain, including `.not`. Identical expects pair first; the rest pair in source order. `expect.soft(x)` is treated the same as `expect(x)`, so switching between them is neither a removed nor an unmatched expect.
 - **Literals:** strings, numbers, booleans, `null`, `undefined`, and objects or arrays made only of literals, for any matcher. Snapshots are excluded.
@@ -71,7 +75,7 @@ src/cart.test.ts [cart > applies coupon] Coupons were removed
 
 ### Output and exit codes
 
-A JSON report on stdout lists every finding with its kind, file, line, test name, and allowed status with reason.
+A JSON report on stdout lists every finding with its kind, file, line and test name. v0.1 reports findings in `findings`. v0.2 adds a top-level `allowed` array that holds each allowed finding with its reason; `findings` then keeps only those that are not allowed.
 
 | Exit code | Meaning |
 |---|---|
@@ -89,6 +93,7 @@ A test whose title and body both change is reported as `test-deleted`, because n
 - Uncommitted changes
 - Fuzzier weakening: a looser matcher (`toBe(true)` to `toBeTruthy()`), changed mocks or setup, a changed `expect` argument, removed `it.each` rows
 - Snapshot changes
+- `skipIf` and `runIf` on tests or `describe`
 - Known gap: a literal replaced by an expression, e.g. `toBe(true)` -> `toBe(expected)`
 - Tests moved to another file (reported as `test-deleted`)
 - Judging whether a change was justified

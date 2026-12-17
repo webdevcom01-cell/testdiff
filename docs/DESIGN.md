@@ -1,6 +1,6 @@
 # testdiff: design for v0.1
 
-Implements the v0.1 part of [INTENT.md](INTENT.md). Nothing here is built yet. Section 4 records the tool decisions, and section 5 lists the INTENT questions that are still open.
+Implements the v0.1 part of [INTENT.md](INTENT.md). Nothing here is built yet. Section 4 records the tool decisions, and section 5 records the resolved INTENT questions.
 
 ## 1. Modules and boundaries
 
@@ -46,7 +46,7 @@ Only `cli` calls across modules. The other arrows are type-only imports, and non
 - A syntax error in the base version of a compared file does cause exit 2, even when HEAD fixes it. This follows from the INTENT rule "parse failure in any compared file".
 - If a test file is renamed to a path that is not a test file, `git` returns it as deleted. The reverse is returned as added.
 - Rename detection uses git's default 50% similarity, passed explicitly, with no limit on file count (`-l0`). Otherwise git skips the exhaustive search in very large diffs, and renamed files would be reported as deleted.
-- A test that gains `.skip` or `.todo` gives only `test-disabled`. The `expect-count-decreased` and `literal-changed` rules skip it, using the same check as the `test-disabled` rule so the three cannot disagree.
+- One predicate in `rules` decides whether a test is disabled, directly or through an enclosing `describe`. `expect-count-decreased` and `literal-changed` skip any test that is disabled at HEAD. `test-disabled` reports a test that is disabled at HEAD but was not at the base.
 - `git` checks in this order: git is installed, the directory is a repo, `HEAD` has a commit, the base ref exists, a common ancestor exists. A repo without commits is therefore `git-failure`, not `bad-ref`.
 - Node exits with code 1 on an uncaught exception, which here means "findings". `cli` therefore needs a last-resort handler that turns any crash into exit 2.
 
@@ -145,7 +145,7 @@ type TestCase = {
   readonly body: TestBody;
 };
 
-/** Aliases are already resolved: `xit` is `skip`, `fit` is `only`. */
+/** Aliases and options are already resolved: `xit` and `{ skip: true }` are `skip`, `fit` is `only`. */
 type Modifier = { readonly name: "skip" | "only" | "todo"; readonly line: number };
 
 /** A test without a callback, such as `it.todo("...")`, cannot hold expects. */
@@ -415,7 +415,7 @@ Each fixture is a directory named after its INTENT number, for example `fixtures
 | Entry | Content | Required |
 |---|---|---|
 | `base/` | Complete file tree of the base commit on `main` | Yes |
-| `head/` | Complete file tree of the head commit on the branch. A file missing here is deleted | Yes |
+| `head/` | Complete file tree of the head commit on the branch. A file missing here is deleted | Yes, unless the fixture has no commits or is not a git repo |
 | `main-later/` | Complete file tree of a later commit on `main` (41) | No |
 | `uncommitted/` | Files written after the head commit and left uncommitted (42) | No |
 | `expected.json` | Expected exit code, expected findings, and optional CLI args (14, 45) | Yes |
@@ -430,7 +430,7 @@ Each fixture is a directory named after its INTENT number, for example `fixtures
 - **Isolation:** global and system git config are disabled, and the author, dates and default branch are fixed.
 - **Renames:** files in fixtures 8 and 28 must be long enough to stay above git's 50% similarity.
 
-Fixtures prove behaviour end to end. `parse`, `match` and `rules` also get unit tests for rules without a fixture, such as duplicate titles and each kind of literal.
+Fixtures prove behaviour end to end. `parse`, `match` and `rules` also get unit tests for rules without a fixture, such as duplicate titles, each kind of literal, A5-A8 in section 5, and tests disabled at both the base and HEAD.
 
 ## 4. Decisions
 
@@ -476,13 +476,18 @@ Versions and support dates were checked on 2026-12-17 in the npm registry, the N
 
 **Decision:** TypeScript 7 and Biome. Exhaustiveness here comes from the compiler, and synchronous code removes the main need for type-aware lint. Enable `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitReturns` and `noFallthroughCasesInSwitch`, and treat lint warnings as errors. Module boundaries are enforced with Biome's `noRestrictedImports`.
 
-## 5. Open INTENT questions
+## 5. Resolved INTENT questions
 
-A1-A4 and A9 were answered on 2026-12-17 and are now rules in INTENT.md. A9: `expect.soft(...)` counts as an `expect` call. `expect.soft(x)` is treated the same as `expect(x)`, so switching between them is neither a removed nor an unmatched expect. Each question below is answered before the rule that needs it is written.
+All answered on 2026-12-17. The rules themselves are in INTENT.md.
 
-| # | Question | Why it is unclear | Recommendation |
-|---|---|---|---|
-| A5 | A `describe.only` that existed at the base is given a new title. Is its `.only` new? | INTENT defines renames for files and tests, not for `describe` | No. Treat two `describe` blocks as the same one when their tests are paired |
-| A6 | Does a test that was already skipped give a finding when it becomes `.todo`, or when its `describe` also becomes `.skip`? | It "gains" a modifier but was already disabled | No. It did not run before, so nothing was weakened |
-| A7 | Do `it.skipIf(...)`, `it.runIf(...)` and the Vitest option `{ skip: true }` count as disabling? | INTENT names only `.skip`, `.todo` and the aliases | `{ skip: true }` yes, because it means the same as `.skip`. `skipIf` and `runIf` no, because the result depends on a condition |
-| A8 | How are tests with a computed title (`it(name, ...)`) matched? | Matching by title assumes fixed text | By the source text of the title. Equal titles pair in source order, as for other duplicates |
+| # | Question | Decision |
+|---|---|---|
+| A1 | Is a disabled test also checked for `expect-count-decreased` and `literal-changed`? | No. Any test that is disabled at HEAD, whether newly disabled or already disabled at the base, is skipped by both |
+| A2 | Which `expect` calls count? | Every one written lexically inside the test function, including nested callbacks and helpers defined inside the test |
+| A3 | When is a literal changed? | When base and head both have a literal at the same argument position and the two differ |
+| A4 | Which errors cover bad arguments and git problems? | `usage-error` and `git-failure`, both exit 2 |
+| A5 | How are `describe` blocks matched? | By `describe` chain and title only. Renaming an existing `describe.only` is reported as `only-added`, which is accepted to keep `match` simple |
+| A6 | Does an already disabled test trigger `test-disabled` again? | No, neither when switching between `.skip` and `.todo` nor when an enclosing `describe` also becomes `.skip`. The A1 rule covers it too, so it gives no other finding for its expects |
+| A7 | Which other forms disable a test? | `{ skip: true }` does and resolves to the `skip` modifier. `skipIf` and `runIf` are out of scope |
+| A8 | How are computed titles matched? | By source text with whitespace and comments ignored, as for `expect(...)` arguments. Duplicates pair in source order |
+| A9 | Does `expect.soft(...)` count as an `expect` call? | Yes. `expect.soft(x)` is treated the same as `expect(x)`, so switching between them is neither a removed nor an unmatched expect |
