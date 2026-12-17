@@ -1,6 +1,6 @@
 # testdiff: design for v0.1
 
-Implements the v0.1 part of [INTENT.md](INTENT.md). Nothing here is built yet. Section 4 records the tool decisions, and section 5 records the resolved INTENT questions.
+Implements the v0.1 part of [INTENT.md](INTENT.md). Section 4 records the tool decisions, and section 5 records the resolved INTENT questions.
 
 ## 1. Modules and boundaries
 
@@ -400,6 +400,8 @@ The base ref is passed as `--base <ref>` only. Any other argument is `usage-erro
 
 The stderr format for tool errors is `testdiff: <kind>: <message>`.
 
+An uncaught crash prints `testdiff: unexpected error: <message>` on stderr, with empty stdout and exit code 2.
+
 ### States the types rule out
 
 - A clean outcome with findings, or a findings outcome without any
@@ -427,6 +429,17 @@ Each fixture is a directory named after its INTENT number, for example `fixtures
 | `main-later/` | Complete file tree of a later commit on `main` (41) | No |
 | `uncommitted/` | Files written after the head commit and left uncommitted (42) | No |
 | `expected.json` | Expected exit code, expected findings, and optional CLI args (14, 45) | Yes |
+
+Fields of `expected.json`:
+
+| Field | Content | Required |
+|---|---|---|
+| `exitCode` | Expected exit code | Yes |
+| `findings` | Expected findings in report order: `kind`, plus any other fields to check | Yes |
+| `args` | CLI arguments | No |
+| `errorKind` | Expected tool error kind on stderr | For exit 2 |
+| `errorReason` | Expected `git-failure` reason on stderr | No |
+| `setup` | Flags: `noRepo` (43), `orphanHead` (46), `noCommits` (47), `noGit` (48) | No |
 
 - **Run:** a script creates a temporary repo, commits `base/`, creates a branch, commits `head/`, and applies the optional steps. The test then runs the built CLI as a separate process.
 - **Assertions:** exit code and the exact list of finding kinds, so an extra finding fails the test. `expected.json` may also give any other finding fields to check. For exit 2 the test requires empty stdout and the expected error on stderr.

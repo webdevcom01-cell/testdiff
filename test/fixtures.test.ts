@@ -26,7 +26,12 @@ type ExpectedFinding = { readonly kind: FindingKind; readonly [field: string]: u
 const fixturesDirectory = join(import.meta.dirname, "../fixtures");
 const cliPath = join(import.meta.dirname, "../dist/cli/main.js");
 
-test.each(readdirSync(fixturesDirectory))("%s", (name) => {
+// Only directories: a stray file such as .DS_Store is not a fixture.
+const fixtureNames = readdirSync(fixturesDirectory, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name);
+
+test.each(fixtureNames)("%s", (name) => {
   const expected = readExpected(name);
   const workspace = buildWorkspace(join(fixturesDirectory, name), expected.setup);
   const env = expected.setup?.noGit ? { ...workspace.env, PATH: "" } : workspace.env;
