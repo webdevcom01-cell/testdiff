@@ -1,0 +1,167 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": ["src/**", "test/**", "*.json"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 100
+  },
+  "overrides": [
+    {
+      "includes": ["src/shared/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**/git/**",
+                      "**/parse/**",
+                      "**/match/**",
+                      "**/rules/**",
+                      "**/report/**",
+                      "**/cli/**"
+                    ],
+                    "message": "shared imports nothing."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/git/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**/parse/**",
+                      "**/match/**",
+                      "**/rules/**",
+                      "**/report/**",
+                      "**/cli/**"
+                    ],
+                    "message": "git may import from shared only."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/parse/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**/git/**",
+                      "**/match/**",
+                      "**/rules/**",
+                      "**/report/**",
+                      "**/cli/**"
+                    ],
+                    "message": "parse may import from shared only."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/match/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/rules/**", "**/report/**", "**/cli/**"],
+                    "message": "match may import from shared, parse, git only."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/rules/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/git/**", "**/parse/**", "**/report/**", "**/cli/**"],
+                    "message": "rules may import from shared, match only."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/report/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/parse/**", "**/match/**", "**/cli/**"],
+                    "message": "report may import from shared, rules, git only."
+                  },
+                  {
+                    "group": ["**/git/**"],
+                    "importNamePattern": "Comparison",
+                    "invertImportNamePattern": true,
+                    "message": "report may import only the Comparison type from git."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/cli/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": "off"
+          }
+        }
+      }
+    }
+  ]
+}
