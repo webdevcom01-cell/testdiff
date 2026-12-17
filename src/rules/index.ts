@@ -59,12 +59,18 @@ export type Rules = {
   readonly [K in FindingKind]: (files: readonly MatchedFile[]) => readonly FindingOf<K>[];
 };
 
-// Stubs: every rule reports nothing until it is implemented.
+// Stubs: every rule except `file-deleted` reports nothing until it is implemented.
 export const rules: Rules = {
-  "file-deleted": () => [],
+  "file-deleted": findDeletedFiles,
   "test-deleted": () => [],
   "test-disabled": () => [],
   "only-added": () => [],
   "expect-count-decreased": () => [],
   "literal-changed": () => [],
 };
+
+function findDeletedFiles(files: readonly MatchedFile[]): readonly FileDeleted[] {
+  return files
+    .filter((file) => file.state === "deleted")
+    .map((file) => ({ kind: "file-deleted", path: file.basePath }));
+}

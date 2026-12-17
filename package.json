@@ -1,6 +1,9 @@
 {
   "name": "testdiff",
   "type": "module",
+  "bin": {
+    "testdiff": "dist/cli/main.js"
+  },
   "engines": {
     "node": "^22.18.0 || >=24.11.0"
   },

@@ -1,3 +1,4 @@
+import type { ChangedTestFiles } from "../git/index.js";
 import type { DescribeBlock, Expect, TestCase, TestFile } from "../parse/index.js";
 import type { RepoPath } from "../shared/types.js";
 
@@ -52,6 +53,19 @@ export type DescribeMatch =
     };
 
 export type ExpectPair = { readonly base: Expect; readonly head: Expect };
+
+export function pairFiles(changes: ChangedTestFiles): readonly FilePair[] {
+  return [
+    ...changes.deleted.map((path): FilePair => ({ state: "deleted", basePath: path })),
+    ...changes.added.map((path): FilePair => ({ state: "added", headPath: path })),
+    ...changes.modified.map(
+      (path): FilePair => ({ state: "compared", basePath: path, headPath: path }),
+    ),
+    ...changes.renamed.map(
+      ({ from, to }): FilePair => ({ state: "compared", basePath: from, headPath: to }),
+    ),
+  ];
+}
 
 // Stub: reports no tests or describes until matching is implemented.
 export function matchFile(pair: ParsedPair): MatchedFile {
