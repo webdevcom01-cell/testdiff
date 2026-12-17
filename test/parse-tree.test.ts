@@ -273,6 +273,45 @@ describe("languages", () => {
   });
 });
 
+describe("decorators", () => {
+  test.each([
+    { name: "a class decorator", source: "@dec class A {}" },
+    { name: "a method decorator", source: "class A { @dec m() {} }" },
+    { name: "a parameter decorator", source: "class A { constructor(@Inject(X) x: X) {} }" },
+    { name: "@dec export class", source: "@dec export class A {}" },
+    { name: "export @dec class", source: "export @dec class A {}" },
+    { name: "accessor without a decorator", source: "class A { accessor x = 1 }" },
+    { name: "accessor with a decorator", source: "class A { @dec accessor x = 1 }" },
+  ])("$name parses in a .ts file", ({ source }) => {
+    expect(outline(parseNodes(`${source}\nit("x", () => {});`))).toEqual(["x"]);
+  });
+
+  test("a class decorator parses in a .tsx file", () => {
+    const source = `@dec class A { render() { return <b />; } }\nit("x", () => {});`;
+    expect(outline(parseNodes(source, "a.test.tsx"))).toEqual(["x"]);
+  });
+
+  test("a syntax error after a standard decorator has the line of the broken line", () => {
+    expect(parse("export @dec class A {}\nconst = 1;")).toMatchObject({
+      ok: false,
+      error: { line: 2, message: expect.stringContaining("Unexpected token (2:6)") },
+    });
+  });
+
+  test("a syntax error after a parameter decorator has the line of the broken line", () => {
+    const source = "class A { constructor(@Inject(X) x: X) {} }\n\nconst = 1;";
+    expect(parse(source)).toMatchObject({ ok: false, error: { line: 3 } });
+  });
+
+  test("of two errors on one line, the later column wins", () => {
+    const source = "export @dec class A { constructor(@Inject(X) x: X) {} }";
+    expect(parse(source)).toMatchObject({
+      ok: false,
+      error: { line: 1, message: expect.stringContaining("(1:34)") },
+    });
+  });
+});
+
 describe("parse failures", () => {
   test.each(["base", "head"] as const)("a syntax error on the %s side has its line", (side) => {
     expect(parse(`it("a", () => {});\n\nconst = 1;`, "src/a.test.ts", side)).toEqual({

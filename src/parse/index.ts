@@ -1,4 +1,4 @@
-import { type ParserOptions, type ParserPlugin, parse } from "@babel/parser";
+import { type ParserPlugin, parse } from "@babel/parser";
 import type { NonEmpty, RepoPath, Result } from "../shared/types.js";
 import { buildTestTree } from "./test-tree.js";
 
@@ -74,40 +74,81 @@ export function parseTestFile(
   side: "base" | "head",
   source: string,
 ): Result<TestFile, ParseFailure> {
+  const extension = path.slice(path.lastIndexOf(".") + 1);
+  const [firstPlugins, ...otherPlugins] = pluginSetsFor(extension);
+  const first = parseWith(firstPlugins, extension, path, side, source);
+  if (first.ok) {
+    return first;
+  }
+  let furthest = first.error;
+  for (const plugins of otherPlugins) {
+    const next = parseWith(plugins, extension, path, side, source);
+    if (next.ok) {
+      return next;
+    }
+    if (isFurther(next.error, furthest)) {
+      furthest = next.error;
+    }
+  }
+  return { ok: false, error: furthest.failure };
+}
+
+/** The column decides between two failures on the same line. */
+type LocatedFailure = { readonly failure: ParseFailure; readonly column: number };
+
+function parseWith(
+  plugins: readonly ParserPlugin[],
+  extension: string,
+  path: RepoPath,
+  side: "base" | "head",
+  source: string,
+): Result<TestFile, LocatedFailure> {
   try {
-    const file = parse(source, parserOptions(path));
+    const file = parse(source, {
+      errorRecovery: false,
+      tokens: true,
+      plugins: [...plugins],
+      sourceType: sourceTypeFor(extension),
+    });
     return { ok: true, value: { path, nodes: buildTestTree(source, file) } };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    const { line, column } = errorPosition(error);
     return {
       ok: false,
-      error: { kind: "parse-failure", path, side, line: errorLine(error), message },
+      error: { failure: { kind: "parse-failure", path, side, line, message }, column },
     };
   }
 }
 
-function parserOptions(path: RepoPath): ParserOptions {
-  const extension = path.slice(path.lastIndexOf(".") + 1);
-  return {
-    errorRecovery: false,
-    tokens: true,
-    plugins: pluginsFor(extension),
-    sourceType: sourceTypeFor(extension),
-  };
+function isFurther(a: LocatedFailure, b: LocatedFailure): boolean {
+  return (
+    a.failure.line > b.failure.line || (a.failure.line === b.failure.line && a.column > b.column)
+  );
 }
 
-function pluginsFor(extension: string): ParserPlugin[] {
+/** The plugin sets to try in order: the first one that parses the file wins. */
+function pluginSetsFor(extension: string): NonEmpty<readonly ParserPlugin[]> {
   switch (extension) {
     case "ts":
     case "mts":
     case "cts":
       // Without "jsx": it would reject type assertions such as `<User>value`.
-      return ["typescript"];
+      return decoratorSets(["typescript"]);
     case "tsx":
-      return ["typescript", "jsx"];
+      return decoratorSets(["typescript", "jsx"]);
     default:
-      return ["jsx"];
+      return [["jsx"]];
   }
+}
+
+// Babel rejects the two decorator plugins together, and each accepts syntax the other does not:
+// only the legacy one allows parameter decorators, only the standard one `export @dec class`.
+function decoratorSets(plugins: readonly ParserPlugin[]): NonEmpty<readonly ParserPlugin[]> {
+  return [
+    [...plugins, "decorators-legacy", "decoratorAutoAccessors"],
+    [...plugins, "decorators", "decoratorAutoAccessors"],
+  ];
 }
 
 function sourceTypeFor(extension: string): "module" | "commonjs" | "unambiguous" {
@@ -123,12 +164,15 @@ function sourceTypeFor(extension: string): "module" | "commonjs" | "unambiguous"
   }
 }
 
-function errorLine(error: unknown): number {
+function errorPosition(error: unknown): { readonly line: number; readonly column: number } {
   if (error instanceof Error && "loc" in error) {
     const { loc } = error;
-    if (typeof loc === "object" && loc !== null && "line" in loc && typeof loc.line === "number") {
-      return loc.line;
+    if (typeof loc === "object" && loc !== null && "line" in loc && "column" in loc) {
+      const { line, column } = loc;
+      if (typeof line === "number" && typeof column === "number") {
+        return { line, column };
+      }
     }
   }
-  return 1;
+  return { line: 1, column: 0 };
 }

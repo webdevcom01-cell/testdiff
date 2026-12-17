@@ -147,6 +147,8 @@ Recognised syntax:
 | `mjs` | `jsx` | `module` |
 | `cjs` | `jsx` | `commonjs` |
 
+A `ts`, `mts`, `cts` or `tsx` file is parsed up to twice, first with `decorators-legacy` and `decoratorAutoAccessors` added to its plugins and, if that fails, with `decorators` and `decoratorAutoAccessors`; if both fail, the `ParseFailure` is the error further into the file (later line, then later column).
+
 ```ts
 type TestFile = { readonly path: RepoPath; readonly nodes: readonly TestNode[] };
 
