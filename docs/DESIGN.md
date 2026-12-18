@@ -30,6 +30,8 @@ args -> cli
 stdout / stderr / exit code
 ```
 
+`git.readFile` reads the base side of a compared file at `Comparison.mergeBase` and the head side at `Comparison.head`.
+
 ### Dependencies
 
 ```text
@@ -49,7 +51,7 @@ Only `cli` calls across modules. The other arrows are type-only imports, and non
 - A syntax error in the base version of a compared file does cause exit 2, even when HEAD fixes it. This follows from the INTENT rule "parse failure in any compared file".
 - If a test file is renamed to a path that is not a test file, `git` returns it as deleted. The reverse is returned as added.
 - Rename detection uses git's default 50% similarity, passed explicitly, with no limit on file count (`-l0`). Otherwise git skips the exhaustive search in very large diffs, and renamed files would be reported as deleted.
-- One predicate in `rules` decides whether a test is disabled, directly or through an enclosing `describe`. `expect-count-decreased` and `literal-changed` skip any test that is disabled at HEAD. `test-disabled` reports a test that is disabled at HEAD but was not at the base.
+- One predicate in `rules` decides whether a test is disabled, directly or through an enclosing `describe`. `expect-count-decreased` and `literal-changed` skip any test that is disabled at HEAD. `test-disabled` reports a paired test, renamed ones included, that is disabled at HEAD but was not at the base. A test added on the branch is never reported.
 - `git` checks in this order: git is installed, the directory is a repo, `HEAD` has a commit, the base ref exists, a common ancestor exists. A repo without commits is therefore `git-failure`, not `bad-ref`.
 - Paths are always relative to the repo root, even when the CLI runs in a subdirectory or the user sets `diff.relative`. `git diff` therefore gets `--no-relative`.
 - Node exits with code 1 on an uncaught exception, which here means "findings". `cli` therefore needs a last-resort handler that turns any crash into exit 2.
@@ -134,7 +136,8 @@ Recognised syntax:
 - **Chain properties:** `skip`, `only`, `todo`, `concurrent`, `sequential`, `fails`, `failing`, `shuffle`, in any order. Only `skip`, `only` and `todo` become modifiers.
 - **Curried forms:** the chain may end in one of `each`, `for`, `skipIf` or `runIf`, as in `it.skip.each(table)(title, fn)`. `each` and `for` also accept a tagged template, and are one test case. `skipIf` and `runIf` add no modifier.
 - **Anything else is not a test:** a call with any other property in its chain (`test.extend`, `test.beforeEach`), or with a curried property that is not last (`it.each.skip`), produces no node.
-- **Options:** `{ skip: true }`, `{ only: true }` and `{ todo: true }` among the arguments are `skip`, `only` and `todo` modifiers.
+- **Options:** `{ skip: true }`, `{ only: true }` and `{ todo: true }` among the arguments are `skip`, `only` and `todo` modifiers. Any object literal among the arguments after the title counts, wherever it stands. A key counts when it is a non-computed identifier or string, and only the literal value `true` gives a modifier. Modifiers from the chain come first, then those from options, in source order.
+- **Lines:** a test's or describe's `line` is the line where its call starts. An alias modifier has the line of the alias name (`xit`, `fit`, ...), a chain modifier the line of its property (`.skip`), an option modifier the line of its key.
 - **Parser options per extension:**
 
 | Extension | Plugins | `sourceType` |
@@ -183,7 +186,11 @@ type TestCase = {
 /** Aliases and options are already resolved: `xit` and `{ skip: true }` are `skip`, `fit` and `{ only: true }` are `only`, `{ todo: true }` is `todo`. */
 type Modifier = { readonly name: "skip" | "only" | "todo"; readonly line: number };
 
-/** A test without a callback, such as `it.todo("...")`, cannot hold expects. */
+/**
+ * A test without a callback, such as `it.todo("...")`, cannot hold expects. A test with an options
+ * object and a callback, such as `it("a", { todo: true }, fn)`, has a present body: it is disabled
+ * through its `todo` modifier, not through its body.
+ */
 type TestBody =
   | { readonly type: "absent" }
   | {
@@ -199,6 +206,7 @@ type Expect = {
    * without whitespace and comments, with one trailing comma dropped.
    */
   readonly argument: string;
+  /** The line where the expect call starts. */
   readonly line: number;
   readonly matcher: Matcher;
 };
@@ -213,6 +221,7 @@ type Matcher =
       readonly expected: readonly ExpectedArgument[];
     };
 
+/** `source` is the raw source text. It may span several lines, which JSON escapes. */
 type ExpectedArgument =
   | {
       readonly type: "literal";
@@ -304,12 +313,18 @@ Rule details:
 
 - **`test-disabled`, one finding per test:** a test disabled by several sources at once is reported once.
 - **`test-disabled`, closest source:** the reported `modifier`, `line` and `appliedTo` come from the closest source: the test's own modifier first, then the innermost disabled enclosing `describe`.
-- **`describe.todo`:** disables the tests inside it like `describe.skip`.
+- **Several modifiers on one node:** when a node has several `skip`, `todo` or `only` modifiers, the first one in source order gives the reported modifier and line.
+- **Names:** `testName` and `target.name` use the head names; only `test-deleted` uses the base name.
+- **`describe.todo`:** disables the tests inside it like `describe.skip`. `describe(..., { todo: true }, ...)` does the same.
 - **`only-added`, own modifier:** compares a node's own `only` modifier at head and base.
 - **`only-added`, inside `describe.only`:** tests inside a `describe.only` are not reported separately.
 - **`only-added`, renamed `describe`:** a renamed `describe` counts as new (A5), and so does every `describe` nested inside it, because their keys change too. A test keeps its pairing through the rename step, so an existing `it.only` inside a renamed `describe` is not reported.
+- **`only-added`, new file:** a test or `describe` with `only` in a test file that is new on the branch is reported too.
+- **`only-added` with `test-disabled`:** `it.only.skip` gives both `test-disabled` and `only-added`: two different weakenings, so two findings.
+- **Moved and changed test:** a test that moves to another `describe` and also changes its body is reported as `test-deleted` plus, if it has `.only`, `only-added`, as a consequence of INTENT "Known risk".
 - **`expect-count-decreased`, disabled tests:** a test disabled at HEAD is skipped through `disabledBy` (A1).
 - **`expect-count-decreased`, `absent` body:** an `absent` body counts as 0 expects, so a test that loses its callback and is not disabled is reported.
+- **`expect-count-decreased`, test without a body:** Vitest marks a test without a body as `todo`. testdiff does not: such a test is not disabled, so losing the callback is reported as `expect-count-decreased` with `headCount` 0.
 - **`literal-changed`, disabled tests:** a test disabled at HEAD is skipped through `disabledBy` (A1).
 - **`literal-changed`, argument positions:** `canonical` is compared at each argument position that exists on both sides, and one finding is reported per expect pair.
 - **`literal-changed`, `matcher`:** the chain joined with `.`.
@@ -499,6 +514,10 @@ Fields of `expected.json`:
 | `setup` | Flags: `noRepo` (43), `orphanHead` (46), `noCommits` (47), `noGit` (48) | No |
 
 - **Run:** a script creates a temporary repo, commits `base/`, creates a branch, commits `head/` with `--allow-empty`, and applies the optional steps: `main-later/` is committed on `main` after the head commit, and `uncommitted/` is written to the working tree without staging. The test then runs the built CLI as a separate process.
+- **Branch:** the branch is called `change`.
+- **Unchanged head:** `head/` may equal `base/`.
+- **Uncommitted files:** `uncommitted/` overlays files on the working tree after the `main-later/` step; it cannot express a deleted file.
+- **Fixture 42:** commits a harmless change to the same test file on the branch, so that the file is compared and read; only then does the uncommitted `.skip` prove that uncommitted changes are ignored.
 - **Assertions:** exit code and the exact list of finding kinds, so an extra finding fails the test. `expected.json` may also give any other finding fields to check. For exit 2 the test requires empty stdout and the expected error on stderr.
 - **No repo:** fixture 43 sets a flag in `expected.json` to copy `base/` without creating a git repo.
 - **No common ancestor:** fixture 46 sets a flag to commit `head/` on a branch with its own root commit.
@@ -556,7 +575,7 @@ Versions and support dates were checked on 2026-12-17 in the npm registry, the N
 
 ## 5. Resolved INTENT questions
 
-All answered on 2026-12-17. The rules themselves are in INTENT.md.
+All answered on 2026-12-17; A7 was extended on 2026-12-18. The rules themselves are in INTENT.md.
 
 | # | Question | Decision |
 |---|---|---|
@@ -570,3 +589,22 @@ All answered on 2026-12-17. The rules themselves are in INTENT.md.
 | A8 | How are computed titles matched? | By source text with whitespace and comments ignored, as for `expect(...)` arguments. Duplicates pair in source order |
 | A9 | Does `expect.soft(...)` count as an `expect` call? | Yes. `expect.soft(x)` is treated the same as `expect(x)`, so switching between them is neither a removed nor an unmatched expect |
 | A10 | Is a removed test that was `skip` or `todo` at the base reported as `test-deleted`? | Yes. INTENT has no exception: removing a disabled test still removes a test |
+
+## 6. Known limitations
+
+Each item states the behaviour in one sentence. Step 4 will check them on real repositories.
+
+- Tests written through a custom test function, such as `const myTest = test.extend(...)` then `myTest(...)`, are not recognised.
+- Renamed imports, such as `import { test as t }`, are not recognised; neither is a computed property such as `it["skip"]`.
+- A local function or variable named `it`, `test` or `describe` that is not the test framework's is still treated as a test function.
+- `it.skipIf(cond).each(table)(...)` is not a test, because a curried property must be last in the chain.
+- A file that mixes legacy-only decorators, such as parameter decorators, with the standard `export @dec class` form fails to parse and gives exit 2.
+- `expect(x)?.toBe(1)` and `expect(x)!.toBe(1)` give an `absent` matcher, so their literals are never compared.
+- `it("name")` and `it(name)` get the same title, because literal and computed titles share one string.
+- Two tests whose callback is the same non-function expression, such as `it("a", helper)` and `it("b", helper)`, have the same fingerprint, so replacing one with the other counts as a rename.
+- `testName` is not unique: titles that contain ` > ` or duplicate titles give the same name. The v0.2 allow file matches deletions by this name.
+- Very deeply nested expressions can exceed the stack and are reported as a parse failure on line 1.
+- A file name such as `foo.test.d.ts` matches the test file pattern and is treated as a test file.
+- A test file that becomes a symlink is read as the text of the link's target path, not as the target's code.
+- A repository that git refuses to open, for example because of `safe.directory` ownership checks, is reported as `not-a-git-repo`.
+- The minimum git version is not determined: `rev-parse` with `--end-of-options` works on git 2.34 and later; older versions are untested.

@@ -33,7 +33,11 @@ export type TestCase = {
 /** Aliases and options are already resolved: `xit` and `{ skip: true }` are `skip`, `fit` and `{ only: true }` are `only`, `{ todo: true }` is `todo`. */
 export type Modifier = { readonly name: "skip" | "only" | "todo"; readonly line: number };
 
-/** A test without a callback, such as `it.todo("...")`, cannot hold expects. */
+/**
+ * A test without a callback, such as `it.todo("...")`, cannot hold expects. A test with an options
+ * object and a callback, such as `it("a", { todo: true }, fn)`, has a present body: it is disabled
+ * through its `todo` modifier, not through its body.
+ */
 export type TestBody =
   | { readonly type: "absent" }
   | {
@@ -49,6 +53,7 @@ export type Expect = {
    * without whitespace and comments, with one trailing comma dropped.
    */
   readonly argument: string;
+  /** The line where the expect call starts. */
   readonly line: number;
   readonly matcher: Matcher;
 };
@@ -63,6 +68,7 @@ export type Matcher =
       readonly expected: readonly ExpectedArgument[];
     };
 
+/** `source` is the raw source text. It may span several lines, which JSON escapes. */
 export type ExpectedArgument =
   | {
       readonly type: "literal";
