@@ -231,6 +231,14 @@ declare function parseTestFile(
 
 ### match
 
+Matching details:
+
+- **Keys:** a test or `describe` key is the list of the enclosing `describe` titles, outermost first, plus its own title. An expect group is the pair of `argument` and matcher chain; an `absent` matcher has no chain. Both are compared as lists or structures, element by element, never as one joined string: a `describe` titled `a > b` does not match `describe` `b` inside `describe` `a`.
+- **Renamed tests:** looked for only among the tests the keys left unpaired. Each `removed` test, in base source order, takes the first still-unpaired `added` test in head source order whose body is `present` with the same `fingerprint`. An added test accounts for only one removed test, the `describe` chain does not need to match, and `absent` bodies never count as identical. A renamed pair is `paired`.
+- **Ancestors:** a `paired` test or `describe` carries its base `Located` with the base ancestors and its head `Located` with the head ancestors.
+- **Identical expects:** the same `argument`, the same matcher type and chain, and the same expected arguments, comparing `canonical` for literals and `source` for expressions. The line does not count. Within a group the identical expects pair first, then the rest in source order.
+- **Output order:** `paired` and `removed` in base source order, then `added` in head source order.
+
 ```ts
 type FilePair =
   | { readonly state: "deleted"; readonly basePath: RepoPath }

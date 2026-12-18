@@ -1,6 +1,15 @@
 import type { ChangedTestFiles } from "../git/index.js";
-import type { DescribeBlock, Expect, TestCase, TestFile } from "../parse/index.js";
+import type {
+  DescribeBlock,
+  Expect,
+  TestBody,
+  TestCase,
+  TestFile,
+  TestNode,
+} from "../parse/index.js";
 import type { RepoPath } from "../shared/types.js";
+import { pairExpects } from "./expects.js";
+import { pairInPasses, sameList } from "./pairing.js";
 
 export type FilePair =
   | { readonly state: "deleted"; readonly basePath: RepoPath }
@@ -67,20 +76,113 @@ export function pairFiles(changes: ChangedTestFiles): readonly FilePair[] {
   ];
 }
 
-// Stub: reports no tests or describes until matching is implemented.
 export function matchFile(pair: ParsedPair): MatchedFile {
   switch (pair.state) {
     case "deleted":
       return pair;
-    case "added":
-      return { state: "added", headPath: pair.head.path, tests: [], describes: [] };
-    case "compared":
+    case "added": {
+      const head = locate(pair.head.nodes, []);
+      return {
+        state: "added",
+        headPath: pair.head.path,
+        tests: head.tests.map(asAdded),
+        describes: head.describes.map(asAdded),
+      };
+    }
+    case "compared": {
+      const base = locate(pair.base.nodes, []);
+      const head = locate(pair.head.nodes, []);
       return {
         state: "compared",
         basePath: pair.base.path,
         headPath: pair.head.path,
-        tests: [],
-        describes: [],
+        tests: matchTests(base.tests, head.tests),
+        describes: matchDescribes(base.describes, head.describes),
       };
+    }
   }
+}
+
+type LocatedNodes = {
+  readonly tests: readonly Located<TestCase>[];
+  readonly describes: readonly Located<DescribeBlock>[];
+};
+
+/** Every test and describe under `nodes`, in source order. */
+function locate(nodes: readonly TestNode[], ancestors: readonly DescribeBlock[]): LocatedNodes {
+  const tests: Located<TestCase>[] = [];
+  const describes: Located<DescribeBlock>[] = [];
+  for (const node of nodes) {
+    if (node.type === "test") {
+      tests.push({ node, ancestors });
+      continue;
+    }
+    describes.push({ node, ancestors });
+    const inner = locate(node.children, [...ancestors, node]);
+    tests.push(...inner.tests);
+    describes.push(...inner.describes);
+  }
+  return { tests, describes };
+}
+
+const asAdded = <T>(head: Located<T>): AddedItem<T> => ({ state: "added", head });
+
+function matchTests(
+  base: readonly Located<TestCase>[],
+  head: readonly Located<TestCase>[],
+): readonly TestMatch[] {
+  // The body pass sees only what the key pass left over: it finds renamed tests.
+  const { slots, unpairedHead } = pairInPasses(base, head, [hasSameKey, hasSameBody]);
+  return [
+    ...slots.map(
+      (slot): TestMatch =>
+        slot.head === undefined
+          ? { state: "removed", base: slot.base }
+          : {
+              state: "paired",
+              base: slot.base,
+              head: slot.head,
+              expectPairs: pairBodies(slot.base.node.body, slot.head.node.body),
+            },
+    ),
+    ...unpairedHead.map(asAdded),
+  ];
+}
+
+function matchDescribes(
+  base: readonly Located<DescribeBlock>[],
+  head: readonly Located<DescribeBlock>[],
+): readonly DescribeMatch[] {
+  const { slots, unpairedHead } = pairInPasses(base, head, [hasSameKey]);
+  return [
+    ...slots.flatMap((slot): readonly DescribeMatch[] =>
+      slot.head === undefined ? [] : [{ state: "paired", base: slot.base, head: slot.head }],
+    ),
+    ...unpairedHead.map(asAdded),
+  ];
+}
+
+const keyOf = (located: Located<TestNode>): readonly string[] => [
+  ...located.ancestors.map((ancestor) => ancestor.title),
+  located.node.title,
+];
+
+function hasSameKey(base: Located<TestNode>, head: Located<TestNode>): boolean {
+  return sameList(keyOf(base), keyOf(head), (a, b) => a === b);
+}
+
+function hasSameBody(base: Located<TestCase>, head: Located<TestCase>): boolean {
+  const baseBody = base.node.body;
+  const headBody = head.node.body;
+  return (
+    baseBody.type === "present" &&
+    headBody.type === "present" &&
+    baseBody.fingerprint === headBody.fingerprint
+  );
+}
+
+function pairBodies(base: TestBody, head: TestBody): readonly ExpectPair[] {
+  return base.type === "present" && head.type === "present"
+    ? pairExpects(base.expects, head.expects)
+    : [];
 }
