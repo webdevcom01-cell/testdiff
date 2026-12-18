@@ -39,7 +39,7 @@ function findExpects(enclosed: Enclosed, text: SourceText): readonly Expect[] {
     return inside;
   }
   const expect: Expect = {
-    argument: readArgument(node.arguments, text),
+    argument: readArgument(node, text),
     line: lineOf(node),
     matcher: readMatcher(node, parent, text),
   };
@@ -61,13 +61,18 @@ function isExpectCallee(callee: Callee): boolean {
   );
 }
 
-function readArgument(expectArguments: readonly Argument[], text: SourceText): string {
-  const first = expectArguments[0];
-  const last = expectArguments.at(-1);
-  if (first === undefined || last === undefined) {
-    return "";
-  }
-  return text.normalize({ start: first.start ?? null, end: last.end ?? null });
+/** The text between the parentheses of the expect call, without a trailing comma. */
+function readArgument(expectCall: CallExpression, text: SourceText): string {
+  const { callee, typeArguments } = expectCall;
+  // The callee and the type arguments can hold parentheses too: `(expect)<() => void>(x)`.
+  const afterCallee = typeArguments?.end ?? callee.end ?? 0;
+  const tokens = text.tokens(expectCall).map((token) => ({
+    start: token.start,
+    text: text.original(token),
+  }));
+  const opening = tokens.findIndex((token) => token.start >= afterCallee && token.text === "(");
+  const inside = tokens.slice(opening + 1, -1).map((token) => token.text);
+  return (inside.at(-1) === "," ? inside.slice(0, -1) : inside).join("");
 }
 
 /** Reads the member accesses that follow the expect call, up to the call that ends them. */

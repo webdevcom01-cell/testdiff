@@ -193,6 +193,26 @@ describe("expect argument", () => {
   test("covers the first argument to the last", () => {
     expect(onlyExpect('expect(a, "message").toBe(1);').argument).toBe('a,"message"');
   });
+
+  test.each([
+    { statement: "expect((a), b).toBe(1);", argument: "(a),b" },
+    { statement: "expect(a, (b)).toBe(1);", argument: "a,(b)" },
+    { statement: "expect(\n  x,\n).toBe(1);", argument: "x" },
+    { statement: "expect<number>(x).toBe(1);", argument: "x" },
+    { statement: "expect.soft<number>(x).toBe(1);", argument: "x" },
+    { statement: "expect</* c */ (a: number) => void>(x).toBe(1);", argument: "x" },
+    { statement: "expect(/* c */ x).toBe(1);", argument: "x" },
+    { statement: "expect(x /* c */, /* d */).toBe(1);", argument: "x" },
+    { statement: "expect(f(a,), [b,]).toBe(1);", argument: "f(a,),[b,]" },
+  ])("$statement gives $argument", ({ statement, argument }) => {
+    expect(onlyExpect(statement).argument).toBe(argument);
+  });
+
+  test("expect(x,) and expect(x) give the same argument", () => {
+    expect(onlyExpect("expect(x,).toBe(1);").argument).toBe(
+      onlyExpect("expect(x).toBe(1);").argument,
+    );
+  });
 });
 
 describe("matcher", () => {

@@ -13,37 +13,41 @@ type SourceRange = { readonly start?: number | null; readonly end?: number | nul
 /** Returns the source text of a node without whitespace and comments. */
 export type Normalize = (node: SourceRange) => string;
 
-/** The two ways to read the text of a node from the file being parsed. */
+/** A token of the file being parsed, as its position in the source. */
+type Token = { readonly start: number; readonly end: number };
+
+/** The ways to read the text of a node from the file being parsed. */
 export type SourceText = {
   readonly normalize: Normalize;
   /** Returns the source text of a node, unmodified. */
   readonly original: (node: SourceRange) => string;
+  /** Returns the tokens of a node in source order, without comments. */
+  readonly tokens: (node: SourceRange) => readonly Token[];
 };
 
 export function createSourceText(source: string, file: ParseResult): SourceText {
-  return {
-    normalize: createNormalizer(source, file),
-    original: ({ start, end }) => source.slice(start ?? 0, end ?? source.length),
-  };
+  const original: SourceText["original"] = ({ start, end }) =>
+    source.slice(start ?? 0, end ?? source.length);
+  const tokens = createTokenReader(source, file);
+  return { normalize: (node) => tokens(node).map(original).join(""), original, tokens };
 }
 
-function createNormalizer(source: string, file: ParseResult): Normalize {
+function createTokenReader(source: string, file: ParseResult): SourceText["tokens"] {
   // Babel lists comments among the tokens, and documents the token type as opaque.
   const commentStarts = new Set(file.comments?.map((comment) => comment.start));
-  const allTokens: readonly { readonly start: number; readonly end: number }[] = file.tokens ?? [];
+  const allTokens: readonly Token[] = file.tokens ?? [];
   const tokens = allTokens.filter((token) => !commentStarts.has(token.start));
   // Looked up by start, because scanning every token for every test is quadratic.
   const indexByStart = new Map(tokens.map((token, index) => [token.start, index]));
   return ({ start, end }) => {
-    let text = "";
-    let index = indexByStart.get(start ?? 0) ?? tokens.length;
-    let token = tokens[index];
+    const first = indexByStart.get(start ?? 0) ?? tokens.length;
+    let afterLast = first;
+    let token = tokens[afterLast];
     while (token !== undefined && token.end <= (end ?? source.length)) {
-      text += source.slice(token.start, token.end);
-      index += 1;
-      token = tokens[index];
+      afterLast += 1;
+      token = tokens[afterLast];
     }
-    return text;
+    return tokens.slice(first, afterLast);
   };
 }
 
