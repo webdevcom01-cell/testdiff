@@ -66,13 +66,13 @@ export type Rules = {
   readonly [K in FindingKind]: (files: readonly MatchedFile[]) => readonly FindingOf<K>[];
 };
 
-// Stubs: the last two rules report nothing until they are implemented.
+// Stub: the last rule reports nothing until it is implemented.
 export const rules: Rules = {
   "file-deleted": findDeletedFiles,
   "test-deleted": findDeletedTests,
   "test-disabled": findDisabledTests,
   "only-added": findAddedOnly,
-  "expect-count-decreased": () => [],
+  "expect-count-decreased": findDecreasedExpectCounts,
   "literal-changed": () => [],
 };
 
@@ -205,4 +205,38 @@ function onlySinceBase(path: string, match: TestMatch | DescribeMatch): readonly
 
 function onlyModifier(modifiers: Modifiers): Modifiers[number] | undefined {
   return modifiers.find(({ name }) => name === "only");
+}
+
+function findDecreasedExpectCounts(files: readonly MatchedFile[]): readonly ExpectCountDecreased[] {
+  return files.flatMap((file) =>
+    file.state === "compared"
+      ? file.tests.flatMap((match) => expectCountDecrease(file.headPath, match))
+      : [],
+  );
+}
+
+function expectCountDecrease(path: string, match: TestMatch): readonly ExpectCountDecreased[] {
+  // A1: a test disabled at HEAD is skipped, whether or not it was disabled at the base.
+  if (match.state !== "paired" || disabledBy(match.head)) {
+    return [];
+  }
+  const baseCount = expectCountOf(match.base.node.body);
+  const headCount = expectCountOf(match.head.node.body);
+  return headCount < baseCount
+    ? [
+        {
+          kind: "expect-count-decreased",
+          path,
+          line: match.head.node.line,
+          testName: testNameOf(match.head),
+          baseCount,
+          headCount,
+        },
+      ]
+    : [];
+}
+
+// A test without a callback holds no expects, so losing the callback loses every expect.
+function expectCountOf(body: TestCase["body"]): number {
+  return body.type === "present" ? body.expects.length : 0;
 }

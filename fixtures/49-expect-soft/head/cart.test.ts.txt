@@ -1,0 +1,7 @@
+import { expect, it } from "vitest";
+import { count } from "./cart.js";
+
+it("counts one item", () => {
+  const total = count(["apple"]);
+  expect.soft(total).toBe(1);
+});

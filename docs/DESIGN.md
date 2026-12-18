@@ -308,6 +308,8 @@ Rule details:
 - **`only-added`, own modifier:** compares a node's own `only` modifier at head and base.
 - **`only-added`, inside `describe.only`:** tests inside a `describe.only` are not reported separately.
 - **`only-added`, renamed `describe`:** a renamed `describe` counts as new (A5), and so does every `describe` nested inside it, because their keys change too. A test keeps its pairing through the rename step, so an existing `it.only` inside a renamed `describe` is not reported.
+- **`expect-count-decreased`, disabled tests:** a test disabled at HEAD is skipped through `disabledBy` (A1).
+- **`expect-count-decreased`, `absent` body:** an `absent` body counts as 0 expects, so a test that loses its callback and is not disabled is reported.
 
 ```ts
 type Finding =
