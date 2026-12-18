@@ -44,7 +44,10 @@ export type TestBody =
     };
 
 export type Expect = {
-  /** Text inside `expect(...)`, without whitespace and comments. */
+  /**
+   * Token text strictly between the call's own parentheses (after any type arguments),
+   * without whitespace and comments, with one trailing comma dropped.
+   */
   readonly argument: string;
   readonly line: number;
   readonly matcher: Matcher;

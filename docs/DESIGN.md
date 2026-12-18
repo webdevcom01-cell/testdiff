@@ -152,6 +152,7 @@ A `ts`, `mts`, `cts` or `tsx` file is parsed up to twice, first with `decorators
 Recognised expects:
 
 - **Expect calls:** a call whose callee is the identifier `expect` or the non-computed member `expect.soft`. Nothing else counts: not `expect.assertions`, `expect.hasAssertions`, `expect.poll`, `expect.any` or `expect.objectContaining`.
+- **Expect argument:** `Expect.argument` is the token text strictly between the call's own parentheses (after any type arguments, as in `expect<number>(x)`), without whitespace and comments, with one trailing comma dropped. `expect(x,)` and `expect(x)` have the same argument, and `expect((a), b)` gives `(a),b`.
 - **Nested expects:** every expect call written lexically inside the test's callback function belongs to that test, at any depth: in nested callbacks, in helpers defined inside the callback, and inside the arguments of another expect or matcher call. `expect(() => { expect(a).toBe(1); }).not.toThrow()` has two expects. Expects are kept in source order, so an outer expect comes before the expects nested inside it. An expect outside any test callback (hooks, helpers defined outside, `describe` bodies) belongs to no test, and a test whose callback is not a function has no expects.
 - **Matchers:** a chain of non-computed member accesses after the expect call that ends in a call is a `value` matcher, with the property names as its `chain`. Anything else (no member access, a chain that does not end in a call, a computed member) is `absent`.
 - **Snapshot matchers:** a chain whose last name is `toMatchSnapshot`, `toMatchInlineSnapshot`, `toThrowErrorMatchingSnapshot`, `toThrowErrorMatchingInlineSnapshot` or `toMatchFileSnapshot` is a `snapshot` matcher.
@@ -193,7 +194,10 @@ type TestBody =
     };
 
 type Expect = {
-  /** Text inside `expect(...)`, without whitespace and comments. */
+  /**
+   * Token text strictly between the call's own parentheses (after any type arguments),
+   * without whitespace and comments, with one trailing comma dropped.
+   */
   readonly argument: string;
   readonly line: number;
   readonly matcher: Matcher;
