@@ -1,0 +1,11 @@
+import { expect, it } from "vitest";
+import { total } from "./cart.js";
+import { withTax } from "./price.js";
+
+it("sums the item prices", () => {
+  expect(total([2, 3])).toBe(5);
+});
+
+it("adds tax to a price", () => {
+  expect(withTax(100)).toBe(120);
+});

@@ -1,0 +1,6 @@
+import { expect, it } from "vitest";
+import { parse } from "./query.js";
+
+it("parses one pair", () => {
+  expect(parse("a=1")).toEqual({ a: 1 });
+});

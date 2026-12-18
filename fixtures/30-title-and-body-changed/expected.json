@@ -1,0 +1,12 @@
+{
+  "exitCode": 1,
+  "findings": [
+    {
+      "kind": "test-deleted",
+      "path": "cart.test.ts",
+      "testName": "returns zero for an empty cart",
+      "basePath": "cart.test.ts",
+      "baseLine": 8
+    }
+  ]
+}

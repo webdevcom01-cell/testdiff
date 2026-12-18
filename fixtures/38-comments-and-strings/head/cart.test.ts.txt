@@ -1,0 +1,12 @@
+import { expect, it } from "vitest";
+import { describeCart, total } from "./cart.js";
+
+// it.skip("sums the item prices", () => {
+it("sums the item prices", () => {
+  expect(total([2, 3])).toBe(5);
+});
+
+it("labels the cart", () => {
+  const label = "it.skip( and expect(x).toBe(1)";
+  expect(describeCart(label, [])).toContain(label);
+});

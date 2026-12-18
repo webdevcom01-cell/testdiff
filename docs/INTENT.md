@@ -33,7 +33,7 @@ v1 ships in two steps. Every "Done when" item and every fixture is marked with i
 | `literal-changed` | In a matched `expect`, both base and head have a literal at the same argument position and the two differ. With several arguments, one such position is enough. |
 | `allow-missing-reason` | An allow marker or a `.testdiff-allow` entry was added without a reason. |
 
-Aliases: `xit`, `xtest` and `xdescribe` count as `.skip`; `fit` and `fdescribe` count as `.only`. The Vitest option `{ skip: true }` counts as `.skip`.
+Aliases: `xit`, `xtest` and `xdescribe` count as `.skip`; `fit` and `fdescribe` count as `.only`. The Vitest options `{ skip: true }`, `{ todo: true }` and `{ only: true }` count as `.skip`, `.todo` and `.only`.
 
 Any test that is disabled at HEAD, whether newly disabled or already disabled at the base, is skipped by `expect-count-decreased` and `literal-changed`.
 

@@ -1,0 +1,11 @@
+import { expect, it } from "vitest";
+import { total } from "./cart.js";
+
+function expectValidTotal(value: number): void {
+  expect(Number.isInteger(value)).toBe(true);
+}
+
+it("sums the item prices", () => {
+  expectValidTotal(total([2, 3]));
+  expect(total([2, 3])).toBe(5);
+});

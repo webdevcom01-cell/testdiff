@@ -1,0 +1,7 @@
+import { expect, it } from "vitest";
+import { validate } from "./form.js";
+
+it("accepts a filled form", () => {
+  const isValid = validate({ name: "Ana" });
+  expect(isValid).toBe(true);
+});

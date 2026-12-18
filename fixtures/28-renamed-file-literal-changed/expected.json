@@ -1,0 +1,14 @@
+{
+  "exitCode": 1,
+  "findings": [
+    {
+      "kind": "literal-changed",
+      "path": "basket.test.ts",
+      "line": 14,
+      "testName": "total > handles a single item",
+      "matcher": "toBe",
+      "baseExpected": "4",
+      "headExpected": "5"
+    }
+  ]
+}

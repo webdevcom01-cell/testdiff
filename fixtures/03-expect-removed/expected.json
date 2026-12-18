@@ -1,0 +1,13 @@
+{
+  "exitCode": 1,
+  "findings": [
+    {
+      "kind": "expect-count-decreased",
+      "path": "cart.test.ts",
+      "line": 8,
+      "testName": "handles small carts",
+      "baseCount": 3,
+      "headCount": 2
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+import { count, total } from "./cart.js";
+
+describe("total", () => {
+  it("sums the item prices", () => {
+    expect(total([2, 3])).toBe(5);
+  });
+
+  it("returns zero for an empty cart", () => {
+    expect(total([])).toBe(0);
+  });
+
+  it("handles a single item", () => {
+    expect(total([4])).toBe(4);
+  });
+});
+
+describe("count", () => {
+  it("counts every item", () => {
+    expect(count(["apple", "pear"])).toBe(2);
+  });
+
+  it("counts nothing in an empty cart", () => {
+    expect(count([])).toBe(0);
+  });
+});

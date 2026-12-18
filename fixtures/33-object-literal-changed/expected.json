@@ -1,0 +1,14 @@
+{
+  "exitCode": 1,
+  "findings": [
+    {
+      "kind": "literal-changed",
+      "path": "query.test.ts",
+      "line": 5,
+      "testName": "parses one pair",
+      "matcher": "toEqual",
+      "baseExpected": "{ a: 1 }",
+      "headExpected": "{ a: 2 }"
+    }
+  ]
+}
