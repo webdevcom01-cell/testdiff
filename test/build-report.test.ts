@@ -13,11 +13,11 @@ const comparison: Comparison = {
 
 const fileDeleted = (path: string): Finding => ({ kind: "file-deleted", path });
 
-const onlyAdded = (path: string, line: number): Finding => ({
+const onlyAdded = (path: string, line: number, name = "adds"): Finding => ({
   kind: "only-added",
   path,
   line,
-  target: { type: "test", name: "adds" },
+  target: { type: "test", name },
 });
 
 const expectCountDecreased = (path: string, line: number): Finding => ({
@@ -29,10 +29,10 @@ const expectCountDecreased = (path: string, line: number): Finding => ({
   headCount: 1,
 });
 
-const testDeleted = (path: string, baseLine: number): Finding => ({
+const testDeleted = (path: string, baseLine: number, testName = "adds"): Finding => ({
   kind: "test-deleted",
   path,
-  testName: "adds",
+  testName,
   basePath: path,
   baseLine,
 });
@@ -73,4 +73,29 @@ test("findings are sorted by path, then line, then kind", () => {
   ];
 
   expect(buildReport(comparison, sorted.toReversed()).report.findings).toEqual(sorted);
+});
+
+const findingsOf = (findings: readonly Finding[]): readonly Finding[] =>
+  buildReport(comparison, findings).report.findings;
+
+test("two test-deleted findings in the same file are ordered by baseLine", () => {
+  const sorted = [testDeleted("a.test.ts", 4), testDeleted("a.test.ts", 12)];
+
+  expect(findingsOf(sorted)).toEqual(sorted);
+  expect(findingsOf(sorted.toReversed())).toEqual(sorted);
+});
+
+test("two test-deleted findings with the same baseLine are ordered by testName", () => {
+  // Code unit order, not locale order: "B" sorts before "a".
+  const sorted = [testDeleted("a.test.ts", 4, "B"), testDeleted("a.test.ts", 4, "a")];
+
+  expect(findingsOf(sorted)).toEqual(sorted);
+  expect(findingsOf(sorted.toReversed())).toEqual(sorted);
+});
+
+test("two only-added findings with the same path and line are ordered by target.name", () => {
+  const sorted = [onlyAdded("a.test.ts", 3, "B"), onlyAdded("a.test.ts", 3, "a")];
+
+  expect(findingsOf(sorted)).toEqual(sorted);
+  expect(findingsOf(sorted.toReversed())).toEqual(sorted);
 });

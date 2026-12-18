@@ -26,7 +26,14 @@ export function buildReport(comparison: Comparison, findings: readonly Finding[]
 }
 
 function compareFindings(a: Finding, b: Finding): number {
-  return compareText(a.path, b.path) || lineOf(a) - lineOf(b) || compareText(a.kind, b.kind);
+  return (
+    compareText(a.path, b.path) ||
+    lineOf(a) - lineOf(b) ||
+    compareText(a.kind, b.kind) ||
+    // Tie-breakers: without them, findings that share path, line and kind keep their input order.
+    baseLineOf(a) - baseLineOf(b) ||
+    compareText(nameOf(a), nameOf(b))
+  );
 }
 
 // Not localeCompare: the order must not depend on the machine's locale.
@@ -36,6 +43,17 @@ function compareText(a: string, b: string): number {
 
 function lineOf(finding: Finding): number {
   return "line" in finding ? finding.line : 0;
+}
+
+function baseLineOf(finding: Finding): number {
+  return "baseLine" in finding ? finding.baseLine : 0;
+}
+
+function nameOf(finding: Finding): string {
+  if ("testName" in finding) {
+    return finding.testName;
+  }
+  return "target" in finding ? finding.target.name : "";
 }
 
 function isNonEmpty<T>(items: readonly T[]): items is NonEmpty<T> {

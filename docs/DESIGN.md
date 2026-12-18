@@ -35,7 +35,7 @@ stdout / stderr / exit code
 ```text
 cli ---> git, parse, match, rules, report
 report ---> rules (Finding type), git (Comparison type)
-rules ----> match (matched types)
+rules ----> match (matched types, including the parse types match re-exports)
 match ----> parse (tree types), git (ChangedTestFiles type)
 ```
 
@@ -394,7 +394,7 @@ declare function buildReport(
 | `base.ref` | The base ref as given, or `main` |
 | `base.mergeBase` | Full hash of the merge-base commit that was compared |
 | `head.commit` | Full hash of `HEAD` |
-| `findings` | Sorted by `path`, then line, then `kind`. A finding without `line` sorts as line 0. Empty when there are none |
+| `findings` | Sorted by `path`, then line, then `kind`. A finding without `line` sorts as line 0. Ties are broken by `baseLine` (a finding without it counts as 0), then by name: `testName`, or `target.name` for `only-added` (a finding with neither counts as `""`). Names are compared by code unit, not by locale. Empty when there are none |
 | `kind` | The finding kind. Decides which other fields are present |
 | `path` | Path at HEAD, relative to the repo root. For `file-deleted`, the path at the merge-base |
 | `line` | 1-based line at HEAD: the modifier for `test-disabled` and `only-added`, the test for `expect-count-decreased`, the expect for `literal-changed` |
@@ -554,3 +554,4 @@ All answered on 2026-12-17. The rules themselves are in INTENT.md.
 | A7 | Which other forms disable a test? | `{ skip: true }` does and resolves to the `skip` modifier. `skipIf` and `runIf` are out of scope |
 | A8 | How are computed titles matched? | By source text with whitespace and comments ignored, as for `expect(...)` arguments. Duplicates pair in source order |
 | A9 | Does `expect.soft(...)` count as an `expect` call? | Yes. `expect.soft(x)` is treated the same as `expect(x)`, so switching between them is neither a removed nor an unmatched expect |
+| A10 | Is a removed test that was `skip` or `todo` at the base reported as `test-deleted`? | Yes. INTENT has no exception: removing a disabled test still removes a test |
