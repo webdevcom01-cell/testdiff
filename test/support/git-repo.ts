@@ -1,5 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { onTestFinished } from "vitest";
@@ -29,7 +37,10 @@ export function initRepo(workspace: Workspace): void {
   git(workspace, "init", "--quiet", "--initial-branch=main");
 }
 
-/** Builds the repo described by a fixture directory with `base/` and `head/`. */
+/**
+ * Builds the repo described by a fixture directory with `base/` and `head/`, plus the optional
+ * `main-later/` and `uncommitted/`. The repo is left on the branch.
+ */
 export function buildWorkspace(fixtureDirectory: string, setup: Setup = {}): Workspace {
   const workspace = createWorkspace();
   const base = join(fixtureDirectory, "base");
@@ -52,8 +63,27 @@ export function buildWorkspace(fixtureDirectory: string, setup: Setup = {}): Wor
     git(workspace, "rm", "-r", "--quiet", ".");
   }
   copyTree(join(fixtureDirectory, "head"), workspace.directory);
-  commitAll(workspace, "head");
+  // A head tree equal to the base tree still needs its own commit on the branch.
+  commitAll(workspace, "head", "--allow-empty");
+  const mainLater = join(fixtureDirectory, "main-later");
+  if (existsSync(mainLater)) {
+    commitOnMain(workspace, mainLater);
+  }
+  const uncommitted = join(fixtureDirectory, "uncommitted");
+  if (existsSync(uncommitted)) {
+    // Neither staged nor committed.
+    copyTree(uncommitted, workspace.directory);
+  }
   return workspace;
+}
+
+/** Moves `main` on after the branch was created, then returns to the branch. */
+function commitOnMain(workspace: Workspace, tree: string): void {
+  git(workspace, "switch", "--quiet", "main");
+  git(workspace, "rm", "-r", "--quiet", ".");
+  copyTree(tree, workspace.directory);
+  commitAll(workspace, "main-later");
+  git(workspace, "switch", "--quiet", "change");
 }
 
 /** Built from scratch, so that variables such as `GIT_DIR` from a git hook cannot leak in. */
@@ -72,13 +102,18 @@ function isolatedEnv(directory: string): NodeJS.ProcessEnv {
   };
 }
 
-export function git({ directory, env }: Workspace, ...args: readonly string[]): void {
-  execFileSync("git", args, { cwd: directory, env });
+/** Returns git's stdout. */
+export function git({ directory, env }: Workspace, ...args: readonly string[]): string {
+  return execFileSync("git", args, { cwd: directory, env, encoding: "utf8" });
 }
 
-export function commitAll(workspace: Workspace, message: string): void {
+export function commitAll(
+  workspace: Workspace,
+  message: string,
+  ...options: readonly string[]
+): void {
   git(workspace, "add", "--all");
-  git(workspace, "commit", "--quiet", "--message", message);
+  git(workspace, "commit", "--quiet", ...options, "--message", message);
 }
 
 /** Fixture sources end in `.txt`, so that neither Vitest nor testdiff treats them as tests. */

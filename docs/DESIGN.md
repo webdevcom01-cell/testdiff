@@ -498,7 +498,7 @@ Fields of `expected.json`:
 | `errorReason` | Expected `git-failure` reason on stderr | No |
 | `setup` | Flags: `noRepo` (43), `orphanHead` (46), `noCommits` (47), `noGit` (48) | No |
 
-- **Run:** a script creates a temporary repo, commits `base/`, creates a branch, commits `head/`, and applies the optional steps. The test then runs the built CLI as a separate process.
+- **Run:** a script creates a temporary repo, commits `base/`, creates a branch, commits `head/` with `--allow-empty`, and applies the optional steps: `main-later/` is committed on `main` after the head commit, and `uncommitted/` is written to the working tree without staging. The test then runs the built CLI as a separate process.
 - **Assertions:** exit code and the exact list of finding kinds, so an extra finding fails the test. `expected.json` may also give any other finding fields to check. For exit 2 the test requires empty stdout and the expected error on stderr.
 - **No repo:** fixture 43 sets a flag in `expected.json` to copy `base/` without creating a git repo.
 - **No common ancestor:** fixture 46 sets a flag to commit `head/` on a branch with its own root commit.

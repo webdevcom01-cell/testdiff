@@ -6,7 +6,7 @@ import type { ToolError } from "../src/cli/index.js";
 import type { GitFailure } from "../src/git/index.js";
 import type { Report } from "../src/report/index.js";
 import type { FindingKind } from "../src/rules/index.js";
-import { buildWorkspace, type Setup, type Workspace } from "./support/git-repo.js";
+import { buildWorkspace, git, type Setup, type Workspace } from "./support/git-repo.js";
 
 /** The content of `expected.json`. */
 type Expected = {
@@ -30,6 +30,9 @@ const cliPath = join(import.meta.dirname, "../dist/cli/main.js");
 const fixtureNames = readdirSync(fixturesDirectory, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name);
+
+// Step 5 (v0.2) extends this list with 9-13 and 15-23.
+const v01FixtureNumbers = [...numbersFrom(1, 8), 14, ...numbersFrom(24, 49)];
 
 test.each(fixtureNames)("%s", (name) => {
   const expected = readExpected(name);
@@ -62,8 +65,44 @@ test("a base ref starting with '-' is bad-ref", () => {
   expect(stderr).toContain("testdiff: bad-ref: ");
 });
 
+test("the base ref defaults to main and can be overridden", () => {
+  const workspace = buildWorkspace(join(fixturesDirectory, "06-test-removed"));
+  git(workspace, "branch", "develop");
+
+  const byDefault = runCli(workspace);
+  const overridden = runCli(workspace, ["--base", "develop"]);
+
+  expect(byDefault.status, byDefault.stderr).toBe(1);
+  const defaultReport: Report = JSON.parse(byDefault.stdout);
+  expect(defaultReport.base.ref).toBe("main");
+  expect(defaultReport.findings).toMatchObject(readExpected("06-test-removed").findings);
+  expect(overridden.status, overridden.stderr).toBe(0);
+  const overriddenReport: Report = JSON.parse(overridden.stdout);
+  expect(overriddenReport.base.ref).toBe("develop");
+  expect(overriddenReport.findings).toEqual([]);
+});
+
+test("the report header holds the full merge-base and HEAD hashes", () => {
+  const workspace = buildWorkspace(join(fixturesDirectory, "06-test-removed"));
+
+  const report: Report = JSON.parse(runCli(workspace).stdout);
+
+  expect(report.base.mergeBase).toBe(git(workspace, "merge-base", "main", "HEAD").trimEnd());
+  expect(report.head.commit).toBe(git(workspace, "rev-parse", "HEAD").trimEnd());
+});
+
+test("the fixture set is exactly the v0.1 fixtures", () => {
+  const numbers = fixtureNames.map((name) => Number.parseInt(name, 10)).toSorted((a, b) => a - b);
+
+  expect(numbers).toEqual(v01FixtureNumbers);
+});
+
 function readExpected(name: string): Expected {
   return JSON.parse(readFileSync(join(fixturesDirectory, name, "expected.json"), "utf8"));
+}
+
+function numbersFrom(first: number, last: number): readonly number[] {
+  return Array.from({ length: last - first + 1 }, (_, index) => first + index);
 }
 
 function sortedKinds(findings: readonly { readonly kind: FindingKind }[]): readonly FindingKind[] {
