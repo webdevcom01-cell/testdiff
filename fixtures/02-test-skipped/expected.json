@@ -1,0 +1,13 @@
+{
+  "exitCode": 1,
+  "findings": [
+    {
+      "kind": "test-disabled",
+      "path": "cart.test.ts",
+      "line": 8,
+      "testName": "returns zero for an empty cart",
+      "modifier": "skip",
+      "appliedTo": "test"
+    }
+  ]
+}

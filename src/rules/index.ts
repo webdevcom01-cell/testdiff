@@ -1,4 +1,4 @@
-import type { DescribeBlock, Located, MatchedFile, TestCase } from "../match/index.js";
+import type { DescribeBlock, Located, MatchedFile, TestCase, TestMatch } from "../match/index.js";
 
 export type Finding =
   FileDeleted | TestDeleted | TestDisabled | OnlyAdded | ExpectCountDecreased | LiteralChanged;
@@ -59,11 +59,11 @@ export type Rules = {
   readonly [K in FindingKind]: (files: readonly MatchedFile[]) => readonly FindingOf<K>[];
 };
 
-// Stubs: the last four rules report nothing until they are implemented.
+// Stubs: the last three rules report nothing until they are implemented.
 export const rules: Rules = {
   "file-deleted": findDeletedFiles,
   "test-deleted": findDeletedTests,
-  "test-disabled": () => [],
+  "test-disabled": findDisabledTests,
   "only-added": () => [],
   "expect-count-decreased": () => [],
   "literal-changed": () => [],
@@ -102,4 +102,66 @@ function findDeletedTests(files: readonly MatchedFile[]): readonly TestDeleted[]
         )
       : [],
   );
+}
+
+/** What disables a test: the modifier, its line, and whether it sits on the test or a describe. */
+export type DisabledBy = Pick<TestDisabled, "modifier" | "line" | "appliedTo">;
+
+type Modifiers = TestCase["modifiers"];
+
+/**
+ * The only place that decides "disabled". Of several sources the closest wins: the test's own
+ * modifier, then the innermost disabled enclosing describe.
+ */
+export function disabledBy(located: Located<TestCase>): DisabledBy | undefined {
+  const own = disablingModifier(located.node.modifiers);
+  if (own) {
+    return { ...own, appliedTo: "test" };
+  }
+  for (const ancestor of located.ancestors.toReversed()) {
+    const inherited = disablingModifier(ancestor.modifiers);
+    if (inherited) {
+      return { ...inherited, appliedTo: "describe" };
+    }
+  }
+  return undefined;
+}
+
+function disablingModifier(
+  modifiers: Modifiers,
+): Pick<DisabledBy, "modifier" | "line"> | undefined {
+  for (const { name, line } of modifiers) {
+    if (name === "skip" || name === "todo") {
+      return { modifier: name, line };
+    }
+  }
+  return undefined;
+}
+
+function findDisabledTests(files: readonly MatchedFile[]): readonly TestDisabled[] {
+  return files.flatMap((file) =>
+    file.state === "compared"
+      ? file.tests.flatMap((match) => disabledSinceBase(file.headPath, match))
+      : [],
+  );
+}
+
+function disabledSinceBase(path: string, match: TestMatch): readonly TestDisabled[] {
+  // A test already disabled at the base never triggers the finding, whatever changes.
+  if (match.state !== "paired" || disabledBy(match.base)) {
+    return [];
+  }
+  const disabled = disabledBy(match.head);
+  return disabled
+    ? [
+        {
+          kind: "test-disabled",
+          path,
+          line: disabled.line,
+          testName: testNameOf(match.head),
+          modifier: disabled.modifier,
+          appliedTo: disabled.appliedTo,
+        },
+      ]
+    : [];
 }

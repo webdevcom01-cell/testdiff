@@ -300,6 +300,12 @@ declare function matchFile(pair: ParsedPair): MatchedFile;
 
 `Finding` is both the output of `rules` and part of the public report.
 
+Rule details:
+
+- **`test-disabled`, one finding per test:** a test disabled by several sources at once is reported once.
+- **`test-disabled`, closest source:** the reported `modifier`, `line` and `appliedTo` come from the closest source: the test's own modifier first, then the innermost disabled enclosing `describe`.
+- **`describe.todo`:** disables the tests inside it like `describe.skip`.
+
 ```ts
 type Finding =
   | FileDeleted

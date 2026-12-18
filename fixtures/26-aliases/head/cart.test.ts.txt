@@ -1,0 +1,15 @@
+import { total } from "./cart.js";
+
+xit("sums the item prices", () => {
+  expect(total([2, 3])).toBe(5);
+});
+
+xtest("returns zero for an empty cart", () => {
+  expect(total([])).toBe(0);
+});
+
+xdescribe("discounts", () => {
+  it("ignores negative prices", () => {
+    expect(total([-1, 4])).toBe(4);
+  });
+});
