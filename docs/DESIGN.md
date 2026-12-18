@@ -310,6 +310,10 @@ Rule details:
 - **`only-added`, renamed `describe`:** a renamed `describe` counts as new (A5), and so does every `describe` nested inside it, because their keys change too. A test keeps its pairing through the rename step, so an existing `it.only` inside a renamed `describe` is not reported.
 - **`expect-count-decreased`, disabled tests:** a test disabled at HEAD is skipped through `disabledBy` (A1).
 - **`expect-count-decreased`, `absent` body:** an `absent` body counts as 0 expects, so a test that loses its callback and is not disabled is reported.
+- **`literal-changed`, disabled tests:** a test disabled at HEAD is skipped through `disabledBy` (A1).
+- **`literal-changed`, argument positions:** `canonical` is compared at each argument position that exists on both sides, and one finding is reported per expect pair.
+- **`literal-changed`, `matcher`:** the chain joined with `.`.
+- **`literal-changed`, `baseExpected` and `headExpected`:** the argument sources joined with `, `.
 
 ```ts
 type Finding =

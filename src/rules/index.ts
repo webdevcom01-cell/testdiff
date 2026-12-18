@@ -1,6 +1,7 @@
 import type {
   DescribeBlock,
   DescribeMatch,
+  ExpectPair,
   Located,
   MatchedFile,
   TestCase,
@@ -66,14 +67,13 @@ export type Rules = {
   readonly [K in FindingKind]: (files: readonly MatchedFile[]) => readonly FindingOf<K>[];
 };
 
-// Stub: the last rule reports nothing until it is implemented.
 export const rules: Rules = {
   "file-deleted": findDeletedFiles,
   "test-deleted": findDeletedTests,
   "test-disabled": findDisabledTests,
   "only-added": findAddedOnly,
   "expect-count-decreased": findDecreasedExpectCounts,
-  "literal-changed": () => [],
+  "literal-changed": findChangedLiterals,
 };
 
 function findDeletedFiles(files: readonly MatchedFile[]): readonly FileDeleted[] {
@@ -240,3 +240,60 @@ function expectCountDecrease(path: string, match: TestMatch): readonly ExpectCou
 function expectCountOf(body: TestCase["body"]): number {
   return body.type === "present" ? body.expects.length : 0;
 }
+
+function findChangedLiterals(files: readonly MatchedFile[]): readonly LiteralChanged[] {
+  return files.flatMap((file) =>
+    file.state === "compared"
+      ? file.tests.flatMap((match) => literalChanges(file.headPath, match))
+      : [],
+  );
+}
+
+function literalChanges(path: string, match: TestMatch): readonly LiteralChanged[] {
+  // A1: a test disabled at HEAD is skipped, whether or not it was disabled at the base.
+  if (match.state !== "paired" || disabledBy(match.head)) {
+    return [];
+  }
+  const testName = testNameOf(match.head);
+  return match.expectPairs.flatMap(({ base, head }): readonly LiteralChanged[] =>
+    base.matcher.type === "value" &&
+    head.matcher.type === "value" &&
+    hasChangedLiteral(base.matcher.expected, head.matcher.expected)
+      ? [
+          {
+            kind: "literal-changed",
+            path,
+            line: head.line,
+            testName,
+            matcher: head.matcher.chain.join("."),
+            baseExpected: sourcesOf(base.matcher.expected),
+            headExpected: sourcesOf(head.matcher.expected),
+          },
+        ]
+      : [],
+  );
+}
+
+// rules may not import from parse, so the argument type is taken from the pair that match exports.
+type ExpectedArguments = Extract<
+  ExpectPair["head"]["matcher"],
+  { readonly type: "value" }
+>["expected"];
+
+/**
+ * A3: one position with a different literal on both sides is enough. A position that exists on
+ * one side only, or holds an expression on either side, is not compared (INTENT known gap).
+ */
+function hasChangedLiteral(base: ExpectedArguments, head: ExpectedArguments): boolean {
+  return base.some((baseArgument, position) => {
+    const headArgument = head[position];
+    return (
+      baseArgument.type === "literal" &&
+      headArgument?.type === "literal" &&
+      baseArgument.canonical !== headArgument.canonical
+    );
+  });
+}
+
+const sourcesOf = (expected: ExpectedArguments): string =>
+  expected.map((argument) => argument.source).join(", ");
