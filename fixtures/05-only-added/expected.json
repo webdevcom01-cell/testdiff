@@ -1,0 +1,11 @@
+{
+  "exitCode": 1,
+  "findings": [
+    {
+      "kind": "only-added",
+      "path": "cart.test.ts",
+      "line": 12,
+      "target": { "type": "test", "name": "ignores negative prices" }
+    }
+  ]
+}

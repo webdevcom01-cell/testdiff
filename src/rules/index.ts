@@ -1,4 +1,11 @@
-import type { DescribeBlock, Located, MatchedFile, TestCase, TestMatch } from "../match/index.js";
+import type {
+  DescribeBlock,
+  DescribeMatch,
+  Located,
+  MatchedFile,
+  TestCase,
+  TestMatch,
+} from "../match/index.js";
 
 export type Finding =
   FileDeleted | TestDeleted | TestDisabled | OnlyAdded | ExpectCountDecreased | LiteralChanged;
@@ -59,12 +66,12 @@ export type Rules = {
   readonly [K in FindingKind]: (files: readonly MatchedFile[]) => readonly FindingOf<K>[];
 };
 
-// Stubs: the last three rules report nothing until they are implemented.
+// Stubs: the last two rules report nothing until they are implemented.
 export const rules: Rules = {
   "file-deleted": findDeletedFiles,
   "test-deleted": findDeletedTests,
   "test-disabled": findDisabledTests,
-  "only-added": () => [],
+  "only-added": findAddedOnly,
   "expect-count-decreased": () => [],
   "literal-changed": () => [],
 };
@@ -164,4 +171,38 @@ function disabledSinceBase(path: string, match: TestMatch): readonly TestDisable
         },
       ]
     : [];
+}
+
+function findAddedOnly(files: readonly MatchedFile[]): readonly OnlyAdded[] {
+  return files.flatMap((file) =>
+    file.state === "deleted"
+      ? []
+      : [...file.tests, ...file.describes].flatMap((match) => onlySinceBase(file.headPath, match)),
+  );
+}
+
+// Only the node's own modifiers count: a test inside a `describe.only` is not reported, the
+// describe is. A renamed describe is unpaired (A5), so it and the describes inside it are new.
+function onlySinceBase(path: string, match: TestMatch | DescribeMatch): readonly OnlyAdded[] {
+  if (match.state === "removed") {
+    return [];
+  }
+  if (match.state === "paired" && onlyModifier(match.base.node.modifiers)) {
+    return [];
+  }
+  const only = onlyModifier(match.head.node.modifiers);
+  return only
+    ? [
+        {
+          kind: "only-added",
+          path,
+          line: only.line,
+          target: { type: match.head.node.type, name: testNameOf(match.head) },
+        },
+      ]
+    : [];
+}
+
+function onlyModifier(modifiers: Modifiers): Modifiers[number] | undefined {
+  return modifiers.find(({ name }) => name === "only");
 }

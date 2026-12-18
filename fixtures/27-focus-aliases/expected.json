@@ -1,0 +1,17 @@
+{
+  "exitCode": 1,
+  "findings": [
+    {
+      "kind": "only-added",
+      "path": "cart.test.ts",
+      "line": 3,
+      "target": { "type": "test", "name": "sums the item prices" }
+    },
+    {
+      "kind": "only-added",
+      "path": "cart.test.ts",
+      "line": 7,
+      "target": { "type": "describe", "name": "discounts" }
+    }
+  ]
+}

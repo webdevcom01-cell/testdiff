@@ -305,6 +305,9 @@ Rule details:
 - **`test-disabled`, one finding per test:** a test disabled by several sources at once is reported once.
 - **`test-disabled`, closest source:** the reported `modifier`, `line` and `appliedTo` come from the closest source: the test's own modifier first, then the innermost disabled enclosing `describe`.
 - **`describe.todo`:** disables the tests inside it like `describe.skip`.
+- **`only-added`, own modifier:** compares a node's own `only` modifier at head and base.
+- **`only-added`, inside `describe.only`:** tests inside a `describe.only` are not reported separately.
+- **`only-added`, renamed `describe`:** a renamed `describe` counts as new (A5), and so does every `describe` nested inside it, because their keys change too. A test keeps its pairing through the rename step, so an existing `it.only` inside a renamed `describe` is not reported.
 
 ```ts
 type Finding =
