@@ -1,6 +1,6 @@
 # testdiff: design for v0.1
 
-Implements the v0.1 part of [INTENT.md](INTENT.md). Section 4 records the tool decisions, and section 5 records the resolved INTENT questions.
+Implements the v0.1 part of [INTENT.md](INTENT.md). Section 4 records the tool decisions, section 5 records the resolved INTENT questions, and section 6 records the known limitations.
 
 ## 1. Modules and boundaries
 
@@ -96,7 +96,7 @@ type GitFailure = {
 type ToolError = NotAGitRepo | BadRef | ParseFailure | UsageError | GitFailure;
 ```
 
-Each function returns only the errors it can produce. No module throws across its boundary; a parser that throws is caught inside `parse`.
+Each function returns only the errors it can produce. No module throws across its boundary; a parser that throws is caught inside `parse`. This is the rule for expected errors. `compareRefs`, like `readFile`, throws only on unexpected git failures: a spawn error other than ENOENT, a failing `git diff`, or `git diff` output it cannot read (an unknown status, or output that ends before a path). These are bugs, handled by the last-resort handler in `cli` as exit 2.
 
 ### git
 
@@ -138,6 +138,7 @@ Recognised syntax:
 - **Anything else is not a test:** a call with any other property in its chain (`test.extend`, `test.beforeEach`), or with a curried property that is not last (`it.each.skip`), produces no node.
 - **Options:** `{ skip: true }`, `{ only: true }` and `{ todo: true }` among the arguments are `skip`, `only` and `todo` modifiers. Any object literal among the arguments after the title counts, wherever it stands. A key counts when it is a non-computed identifier or string, and only the literal value `true` gives a modifier. Modifiers from the chain come first, then those from options, in source order.
 - **Lines:** a test's or describe's `line` is the line where its call starts. An alias modifier has the line of the alias name (`xit`, `fit`, ...), a chain modifier the line of its property (`.skip`), an option modifier the line of its key.
+- **Callback:** the first function argument after the title; if there is none, the first argument after the title that is neither an object literal nor a numeric literal; otherwise the body is absent.
 - **Parser options per extension:**
 
 | Extension | Plugins | `sourceType` |
@@ -603,7 +604,7 @@ Each item states the behaviour in one sentence. Step 4 will check them on real r
 - `it("name")` and `it(name)` get the same title, because literal and computed titles share one string.
 - Two tests whose callback is the same non-function expression, such as `it("a", helper)` and `it("b", helper)`, have the same fingerprint, so replacing one with the other counts as a rename.
 - `testName` is not unique: titles that contain ` > ` or duplicate titles give the same name. The v0.2 allow file matches deletions by this name.
-- Very deeply nested expressions can exceed the stack and are reported as a parse failure on line 1.
+- Nested expressions a few hundred levels deep can exceed the stack, for example about 450 nested parentheses or 1500 chained additions on one machine, and are then reported as a parse failure on line 1.
 - A file name such as `foo.test.d.ts` matches the test file pattern and is treated as a test file.
 - A test file that becomes a symlink is read as the text of the link's target path, not as the target's code.
 - A repository that git refuses to open, for example because of `safe.directory` ownership checks, is reported as `not-a-git-repo`.
