@@ -149,6 +149,15 @@ Recognised syntax:
 
 A `ts`, `mts`, `cts` or `tsx` file is parsed up to twice, first with `decorators-legacy` and `decoratorAutoAccessors` added to its plugins and, if that fails, with `decorators` and `decoratorAutoAccessors`; if both fail, the `ParseFailure` is the error further into the file (later line, then later column).
 
+Recognised expects:
+
+- **Expect calls:** a call whose callee is the identifier `expect` or the non-computed member `expect.soft`. Nothing else counts: not `expect.assertions`, `expect.hasAssertions`, `expect.poll`, `expect.any` or `expect.objectContaining`.
+- **Nested expects:** every expect call written lexically inside the test's callback function belongs to that test, at any depth: in nested callbacks, in helpers defined inside the callback, and inside the arguments of another expect or matcher call. `expect(() => { expect(a).toBe(1); }).not.toThrow()` has two expects. Expects are kept in source order, so an outer expect comes before the expects nested inside it. An expect outside any test callback (hooks, helpers defined outside, `describe` bodies) belongs to no test, and a test whose callback is not a function has no expects.
+- **Matchers:** a chain of non-computed member accesses after the expect call that ends in a call is a `value` matcher, with the property names as its `chain`. Anything else (no member access, a chain that does not end in a call, a computed member) is `absent`.
+- **Snapshot matchers:** a chain whose last name is `toMatchSnapshot`, `toMatchInlineSnapshot`, `toThrowErrorMatchingSnapshot`, `toThrowErrorMatchingInlineSnapshot` or `toMatchFileSnapshot` is a `snapshot` matcher.
+- **Literals:** a string literal, a template literal without expressions, a numeric literal, a numeric literal with unary `-`, `true`, `false`, `null`, the identifier `undefined`, or an object or array made only of these. Object keys must be non-computed identifier, string or numeric keys, without spread, methods, shorthand or getters. Arrays must have no holes and no spread. Everything else is an `expression`, including `1n`, `NaN`, `Infinity`, regexes and `x as const`.
+- **Canonical form:** equal exactly when the values are equal. Strings are compared by value, so `'a'`, `"a"` and `` `a` `` match. Numbers are compared by value, so `1.0`, `1e0` and `0x1` match, but `-0` stays distinct from `0`. Object keys are converted as JavaScript converts property keys (`1`, `"1"` and `0x1` are the same key) and sorted, and of duplicate keys the last wins. Strings, numbers, booleans, `null` and `undefined` never collide: `"1"` differs from `1`, and `"undefined"` from `undefined`.
+
 ```ts
 type TestFile = { readonly path: RepoPath; readonly nodes: readonly TestNode[] };
 

@@ -1,14 +1,16 @@
 import type { ParseResult } from "@babel/parser";
+import { readExpects } from "./expects.js";
 import type { Modifier, TestBody, TestNode } from "./index.js";
 import {
   type Argument,
   type CallExpression,
   type Callee,
   childNodes,
-  createNormalizer,
+  createSourceText,
   isCallExpression,
   lineOf,
   type Normalize,
+  type SourceText,
   type SyntaxNode,
 } from "./syntax.js";
 
@@ -53,33 +55,33 @@ type Chain = {
 };
 
 export function buildTestTree(source: string, file: ParseResult): readonly TestNode[] {
-  return findTestNodes(file.program, createNormalizer(source, file));
+  return findTestNodes(file.program, createSourceText(source, file));
 }
 
 /** The outermost tests and describes in `node`, in source order. */
-function findTestNodes(node: SyntaxNode, normalize: Normalize): readonly TestNode[] {
+function findTestNodes(node: SyntaxNode, text: SourceText): readonly TestNode[] {
   const testCall = isCallExpression(node) ? readTestCall(node) : undefined;
   if (testCall === undefined) {
-    return childNodes(node).flatMap((child) => findTestNodes(child, normalize));
+    return childNodes(node).flatMap((child) => findTestNodes(child, text));
   }
   const { call, chain, title, options } = testCall;
   const callback = findCallback(options);
   const shared = {
-    title: readTitle(title, normalize),
+    title: readTitle(title, text.normalize),
     line: lineOf(call),
     modifiers: [...chain.modifiers, ...options.flatMap(skipOptions)],
   };
   const testNode: TestNode =
     chain.type === "test"
-      ? { type: "test", ...shared, body: readBody(callback, normalize) }
+      ? { type: "test", ...shared, body: readBody(callback, text) }
       : {
           type: "describe",
           ...shared,
-          children: callback === undefined ? [] : findTestNodes(callback, normalize),
+          children: callback === undefined ? [] : findTestNodes(callback, text),
         };
   // Anything outside the callback, such as an `each` table, belongs to the enclosing level.
   const outsideCallback = childNodes(call).filter((child) => child !== callback);
-  return [testNode, ...outsideCallback.flatMap((child) => findTestNodes(child, normalize))];
+  return [testNode, ...outsideCallback.flatMap((child) => findTestNodes(child, text))];
 }
 
 type TestCall = {
@@ -195,10 +197,16 @@ function readTitle(title: Argument, normalize: Normalize): string {
   return normalize(title);
 }
 
-function readBody(callback: Argument | undefined, normalize: Normalize): TestBody {
+function readBody(callback: Argument | undefined, text: SourceText): TestBody {
   if (callback === undefined) {
     return { type: "absent" };
   }
-  const fingerprint = normalize(isFunction(callback) ? callback.body : callback);
-  return { type: "present", fingerprint, expects: [] };
+  if (!isFunction(callback)) {
+    return { type: "present", fingerprint: text.normalize(callback), expects: [] };
+  }
+  return {
+    type: "present",
+    fingerprint: text.normalize(callback.body),
+    expects: readExpects(callback, text),
+  };
 }

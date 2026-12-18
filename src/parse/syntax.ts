@@ -1,6 +1,7 @@
 import type { Expression, ParseResult } from "@babel/parser";
 
 export type CallExpression = Extract<Expression, { readonly type: "CallExpression" }>;
+export type MemberExpression = Extract<Expression, { readonly type: "MemberExpression" }>;
 export type Callee = CallExpression["callee"];
 export type Argument = CallExpression["arguments"][number];
 
@@ -12,7 +13,21 @@ type SourceRange = { readonly start?: number | null; readonly end?: number | nul
 /** Returns the source text of a node without whitespace and comments. */
 export type Normalize = (node: SourceRange) => string;
 
-export function createNormalizer(source: string, file: ParseResult): Normalize {
+/** The two ways to read the text of a node from the file being parsed. */
+export type SourceText = {
+  readonly normalize: Normalize;
+  /** Returns the source text of a node, unmodified. */
+  readonly original: (node: SourceRange) => string;
+};
+
+export function createSourceText(source: string, file: ParseResult): SourceText {
+  return {
+    normalize: createNormalizer(source, file),
+    original: ({ start, end }) => source.slice(start ?? 0, end ?? source.length),
+  };
+}
+
+function createNormalizer(source: string, file: ParseResult): Normalize {
   // Babel lists comments among the tokens, and documents the token type as opaque.
   const commentStarts = new Set(file.comments?.map((comment) => comment.start));
   const allTokens: readonly { readonly start: number; readonly end: number }[] = file.tokens ?? [];
@@ -34,6 +49,10 @@ export function createNormalizer(source: string, file: ParseResult): Normalize {
 
 export function isCallExpression(node: SyntaxNode): node is CallExpression {
   return node.type === "CallExpression";
+}
+
+export function isMemberExpression(node: SyntaxNode): node is MemberExpression {
+  return node.type === "MemberExpression";
 }
 
 /** The direct child nodes in source order. */
