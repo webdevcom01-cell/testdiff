@@ -11,6 +11,9 @@ import type { RepoPath } from "../shared/types.js";
 import { pairExpects } from "./expects.js";
 import { pairInPasses, sameList } from "./pairing.js";
 
+// rules may not import from parse, so the tree types it needs pass through here.
+export type { DescribeBlock, TestCase } from "../parse/index.js";
+
 export type FilePair =
   | { readonly state: "deleted"; readonly basePath: RepoPath }
   | { readonly state: "added"; readonly headPath: RepoPath }

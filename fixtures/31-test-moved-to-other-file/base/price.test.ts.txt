@@ -1,0 +1,6 @@
+import { expect, it } from "vitest";
+import { round } from "./price.js";
+
+it("rounds to two decimals", () => {
+  expect(round(1.005)).toBe(1.01);
+});
