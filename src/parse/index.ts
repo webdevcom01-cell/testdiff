@@ -30,7 +30,7 @@ export type TestCase = {
   readonly body: TestBody;
 };
 
-/** Aliases and options are already resolved: `xit` and `{ skip: true }` are `skip`, `fit` is `only`. */
+/** Aliases and options are already resolved: `xit` and `{ skip: true }` are `skip`, `fit` and `{ only: true }` are `only`, `{ todo: true }` is `todo`. */
 export type Modifier = { readonly name: "skip" | "only" | "todo"; readonly line: number };
 
 /** A test without a callback, such as `it.todo("...")`, cannot hold expects. */

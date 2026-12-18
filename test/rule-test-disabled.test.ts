@@ -67,6 +67,13 @@ test.each([
     modifier: "skip",
     line: 4,
   },
+  {
+    change: "it -> it with { todo: true }",
+    base: [`it("a", ${body});`],
+    head: [`it("a", { todo: true }, ${body});`],
+    modifier: "todo",
+    line: 2,
+  },
 ])("$change is reported on the test", ({ base, head, modifier, line }) => {
   expect(disabledIn([keptTest, ...base], [keptTest, ...head])).toEqual([
     { kind: "test-disabled", path: "a.test.ts", line, testName: "a", modifier, appliedTo: "test" },
@@ -125,6 +132,15 @@ test("a test that becomes it.skip and is wrapped in a new describe.skip gives on
 
 test("A6: it.skip -> it.todo is not reported", () => {
   expect(disabledIn([keptTest, `it.skip("a", ${body});`], [keptTest, 'it.todo("a");'])).toEqual([]);
+});
+
+test("A6: { skip: true } -> { todo: true } is not reported", () => {
+  expect(
+    disabledIn(
+      [keptTest, `it("a", { skip: true }, ${body});`],
+      [keptTest, `it("a", { todo: true }, ${body});`],
+    ),
+  ).toEqual([]);
 });
 
 test("A6: it.skip inside a describe that becomes describe.skip is not reported", () => {

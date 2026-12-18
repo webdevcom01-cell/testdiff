@@ -69,7 +69,7 @@ function findTestNodes(node: SyntaxNode, text: SourceText): readonly TestNode[] 
   const shared = {
     title: readTitle(title, text.normalize),
     line: lineOf(call),
-    modifiers: [...chain.modifiers, ...options.flatMap(skipOptions)],
+    modifiers: [...chain.modifiers, ...options.flatMap(optionModifiers)],
   };
   const testNode: TestNode =
     chain.type === "test"
@@ -156,22 +156,36 @@ function isModifierName(name: string): name is Modifier["name"] {
   return name === "skip" || name === "only" || name === "todo";
 }
 
-/** `{ skip: true }` as a modifier. */
-function skipOptions(argument: Argument): readonly Modifier[] {
+/** `{ skip: true }`, `{ only: true }` and `{ todo: true }` as modifiers, in source order. */
+function optionModifiers(argument: Argument): readonly Modifier[] {
   if (argument.type !== "ObjectExpression") {
     return [];
   }
-  return argument.properties
-    .filter(
-      (property) =>
-        property.type === "ObjectProperty" &&
-        !property.computed &&
-        ((property.key.type === "Identifier" && property.key.name === "skip") ||
-          (property.key.type === "StringLiteral" && property.key.value === "skip")) &&
-        property.value.type === "BooleanLiteral" &&
-        property.value.value,
-    )
-    .map((property) => ({ name: "skip", line: lineOf(property) }));
+  return argument.properties.flatMap((property) => {
+    if (
+      property.type !== "ObjectProperty" ||
+      property.computed ||
+      property.value.type !== "BooleanLiteral" ||
+      !property.value.value
+    ) {
+      return [];
+    }
+    const name = keyName(property.key);
+    return name !== undefined && isModifierName(name) ? [{ name, line: lineOf(property) }] : [];
+  });
+}
+
+type ObjectProperty = Extract<
+  Extract<Argument, { readonly type: "ObjectExpression" }>["properties"][number],
+  { readonly type: "ObjectProperty" }
+>;
+
+/** The name of a non-computed key written as an identifier or a string. */
+function keyName(key: ObjectProperty["key"]): string | undefined {
+  if (key.type === "Identifier") {
+    return key.name;
+  }
+  return key.type === "StringLiteral" ? key.value : undefined;
 }
 
 function findCallback(options: readonly Argument[]): Argument | undefined {

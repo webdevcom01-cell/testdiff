@@ -134,7 +134,7 @@ Recognised syntax:
 - **Chain properties:** `skip`, `only`, `todo`, `concurrent`, `sequential`, `fails`, `failing`, `shuffle`, in any order. Only `skip`, `only` and `todo` become modifiers.
 - **Curried forms:** the chain may end in one of `each`, `for`, `skipIf` or `runIf`, as in `it.skip.each(table)(title, fn)`. `each` and `for` also accept a tagged template, and are one test case. `skipIf` and `runIf` add no modifier.
 - **Anything else is not a test:** a call with any other property in its chain (`test.extend`, `test.beforeEach`), or with a curried property that is not last (`it.each.skip`), produces no node.
-- **Options:** `{ skip: true }` among the arguments is a `skip` modifier.
+- **Options:** `{ skip: true }`, `{ only: true }` and `{ todo: true }` among the arguments are `skip`, `only` and `todo` modifiers.
 - **Parser options per extension:**
 
 | Extension | Plugins | `sourceType` |
@@ -180,7 +180,7 @@ type TestCase = {
   readonly body: TestBody;
 };
 
-/** Aliases and options are already resolved: `xit` and `{ skip: true }` are `skip`, `fit` is `only`. */
+/** Aliases and options are already resolved: `xit` and `{ skip: true }` are `skip`, `fit` and `{ only: true }` are `only`, `{ todo: true }` is `todo`. */
 type Modifier = { readonly name: "skip" | "only" | "todo"; readonly line: number };
 
 /** A test without a callback, such as `it.todo("...")`, cannot hold expects. */
@@ -560,7 +560,7 @@ All answered on 2026-12-17. The rules themselves are in INTENT.md.
 | A4 | Which errors cover bad arguments and git problems? | `usage-error` and `git-failure`, both exit 2 |
 | A5 | How are `describe` blocks matched? | By `describe` chain and title only. Renaming an existing `describe.only` is reported as `only-added`, which is accepted to keep `match` simple |
 | A6 | Does an already disabled test trigger `test-disabled` again? | No, neither when switching between `.skip` and `.todo` nor when an enclosing `describe` also becomes `.skip`. The A1 rule covers it too, so it gives no other finding for its expects |
-| A7 | Which other forms disable a test? | `{ skip: true }` does and resolves to the `skip` modifier. `skipIf` and `runIf` are out of scope |
+| A7 | Which other forms disable or focus a test? | `{ skip: true }`, `{ todo: true }` and `{ only: true }` do and resolve to the `skip`, `todo` and `only` modifiers. `skipIf` and `runIf` stay out of scope (extended on 2026-12-18) |
 | A8 | How are computed titles matched? | By source text with whitespace and comments ignored, as for `expect(...)` arguments. Duplicates pair in source order |
 | A9 | Does `expect.soft(...)` count as an `expect` call? | Yes. `expect.soft(x)` is treated the same as `expect(x)`, so switching between them is neither a removed nor an unmatched expect |
 | A10 | Is a removed test that was `skip` or `todo` at the base reported as `test-deleted`? | Yes. INTENT has no exception: removing a disabled test still removes a test |

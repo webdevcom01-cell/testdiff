@@ -86,9 +86,40 @@ describe("base names and modifiers", () => {
     },
   );
 
-  test("a quoted skip option counts, skip: false and other options do not", () => {
+  test("a quoted skip option counts, skip: false and options other than skip, only and todo do not", () => {
     expect(parseOne(`it("a", { "skip": true }, () => {});`).modifiers).toHaveLength(1);
     expect(parseOne(`it("a", { skip: false, retry: 2 }, () => {});`).modifiers).toEqual([]);
+  });
+
+  describe.each(["it", "describe"])("options on %s", (name) => {
+    const modifiersOf = (call: string) => parseOne(`${call}, () => {});`).modifiers;
+
+    test.each(["only", "todo"])("{ %s: true } is a modifier on the property line", (option) => {
+      expect(modifiersOf(`${name}("a", {\n  timeout: 10,\n  ${option}: true,\n}`)).toEqual([
+        { name: option, line: 3 },
+      ]);
+    });
+
+    test("{ skip: true, only: true } gives both in source order", () => {
+      expect(modifiersOf(`${name}("a", {\n  skip: true,\n  only: true,\n}`)).toEqual([
+        { name: "skip", line: 2 },
+        { name: "only", line: 3 },
+      ]);
+    });
+
+    test("a chain modifier comes before an option modifier", () => {
+      expect(
+        modifiersOf(`${name}.skip("a", { only: true }`).map((modifier) => modifier.name),
+      ).toEqual(["skip", "only"]);
+    });
+
+    test.each(["{ only: false }", "{ only: 1 }"])("%s is not a modifier", (options) => {
+      expect(modifiersOf(`${name}("a", ${options}`)).toEqual([]);
+    });
+
+    test("a quoted todo option counts", () => {
+      expect(modifiersOf(`${name}("a", { "todo": true }`)).toEqual([{ name: "todo", line: 1 }]);
+    });
   });
 
   test.each(["it();", "test.skip();", "regex.test('a');", "other('a', () => {});"])(

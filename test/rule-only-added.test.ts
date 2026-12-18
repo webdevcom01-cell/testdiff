@@ -145,10 +145,24 @@ test("it.only.skip at head is reported as only-added", () => {
   ).toEqual([finding(2, "test", "a")]);
 });
 
-test("A7: { only: true } is not a modifier and is not reported", () => {
+test("A7: it with { only: true } is reported on the property line", () => {
   expect(
-    onlyIn([keptTest, `it("a", ${body});`], [keptTest, `it("a", { only: true }, ${body});`]),
-  ).toEqual([]);
+    onlyIn(
+      [keptTest, `it("a", ${body});`],
+      [keptTest, "it(", '  "a",', "  { only: true },", `  ${body},`, ");"],
+    ),
+  ).toEqual([finding(4, "test", "a")]);
+});
+
+test("A7: describe with { only: true } is reported on the describe", () => {
+  const inside = [`  it("a", ${body});`, "});"];
+
+  expect(
+    onlyIn(
+      [keptTest, 'describe("d", () => {', ...inside],
+      [keptTest, 'describe("d", { only: true }, () => {', ...inside],
+    ),
+  ).toEqual([finding(2, "describe", "d")]);
 });
 
 test("removed tests and deleted files give nothing", () => {
