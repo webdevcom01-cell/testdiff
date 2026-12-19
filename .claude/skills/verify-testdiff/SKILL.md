@@ -3,6 +3,7 @@ name: verify-testdiff
 description: "Verify a testdiff change with evidence: typecheck, lint, all unit and fixture tests, then run testdiff on this repository against an explicit base ref. Use before claiming any testdiff change is done. Runs in a forked subagent that creates, edits and deletes no file and never commits, fetches or redirects output."
 argument-hint: "[base-ref, default origin/main]"
 context: fork
+agent: verifier
 background: false
 disallowed-tools: Write Edit NotebookEdit
 ---
