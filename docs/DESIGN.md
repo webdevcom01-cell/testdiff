@@ -572,7 +572,7 @@ Versions and support dates were checked on 2026-12-17 in the npm registry, the N
 | TypeScript 7 and Biome | Current compiler. One lint and format tool | Fewer type-aware rules than typescript-eslint (not verified) |
 | TypeScript 6, ESLint and typescript-eslint | Established type-aware rules | typescript-eslint 8.76.0 requires TypeScript below 6.1.0. More packages and configuration |
 
-**Decision:** TypeScript 7 and Biome. Exhaustiveness here comes from the compiler, and synchronous code removes the main need for type-aware lint. Enable `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitReturns` and `noFallthroughCasesInSwitch`, and treat lint warnings as errors. Module boundaries are enforced with Biome's `noRestrictedImports`.
+**Decision:** TypeScript 7 and Biome. Exhaustiveness here comes from the compiler, and synchronous code removes the main need for type-aware lint. Enable `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitReturns` and `noFallthroughCasesInSwitch`, and treat lint warnings as errors. Module boundaries are enforced with Biome's `noRestrictedImports`. Object types are declared with `type`, never `interface`, enforced by Biome's `useConsistentTypeDefinitions`.
 
 ## 5. Resolved INTENT questions
 
