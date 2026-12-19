@@ -16,6 +16,7 @@ Hard rules. Breaking any of them makes the verdict FAIL:
 - Run every command in the form `<command>; echo "exit=$?"` and nothing else: no other `&&`, `;` or `|`, no `>`, `>>`, `2>` or `tee`, no temporary files, no extra commands.
 - Do not create, edit, delete or move any file, inside or outside the repository. Do not commit, push, fetch, checkout, stash or reset.
 - Do not fix anything you find. Report it.
+- If the harness saves a command's output to a file because it is too long, read that file with the Read tool, using offset and limit if needed. This is the only allowed use of Read and is not a deviation. Never use wc, head, tail, grep or cat for it.
 - Run all three Doctor commands. If any of them fails, skip Drive and still write Evidence.
 
 ## 1. Launch: record the starting state
