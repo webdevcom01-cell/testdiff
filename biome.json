@@ -7,6 +7,16 @@
     "indentStyle": "space",
     "lineWidth": 100
   },
+  "linter": {
+    "rules": {
+      "style": {
+        "useConsistentTypeDefinitions": {
+          "level": "error",
+          "options": { "style": "type" }
+        }
+      }
+    }
+  },
   "overrides": [
     {
       "includes": ["src/shared/**"],
