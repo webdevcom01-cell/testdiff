@@ -8,8 +8,30 @@ import type {
   TestMatch,
 } from "../match/index.js";
 
-export type Finding =
+export type RuleFinding =
   FileDeleted | TestDeleted | TestDisabled | OnlyAdded | ExpectCountDecreased | LiteralChanged;
+
+export type Finding = RuleFinding;
+
+export type AllowMissingReason = {
+  readonly kind: "allow-missing-reason";
+  /** The test file, or `.testdiff-allow`. */
+  readonly path: string;
+  readonly line: number;
+  readonly source: "marker" | "allow-file";
+};
+
+export type AllowSource =
+  | { readonly type: "marker"; readonly path: string; readonly line: number }
+  | { readonly type: "allow-file"; readonly line: number };
+
+export type AllowedFinding = {
+  /** `allow-missing-reason` can never be allowed. */
+  readonly finding: RuleFinding;
+  /** Never empty. */
+  readonly reason: string;
+  readonly source: AllowSource;
+};
 
 export type FileDeleted = {
   readonly kind: "file-deleted";

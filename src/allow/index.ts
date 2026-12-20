@@ -1,3 +1,5 @@
+import type { AllowedFinding, AllowMissingReason, RuleFinding } from "../rules/index.js";
+
 export type AllowEntry = {
   /** 1-based line number in the allow file; ignored lines are counted too. */
   readonly line: number;
@@ -44,4 +46,79 @@ function findNameEnd(rest: string): number {
     return beforeSpace === -1 ? rest.length - 1 : beforeSpace;
   }
   return rest.indexOf("] ");
+}
+
+export type AllowFileResult = {
+  /** The findings that no entry allowed, in the order given. */
+  readonly findings: readonly RuleFinding[];
+  /** The allowed findings, in the order given, each with its entry's reason and line. */
+  readonly allowed: readonly AllowedFinding[];
+  /** One per new entry without a reason, in file order. */
+  readonly missingReasons: readonly AllowMissingReason[];
+};
+
+const ALLOW_FILE_PATH = ".testdiff-allow";
+
+type EntryWithReason = AllowEntry & { readonly reason: string };
+
+/**
+ * `base` and `head` are the text of `.testdiff-allow` at the merge-base and at HEAD; undefined
+ * means the file does not exist and counts as empty.
+ */
+export function applyAllowFile(
+  findings: readonly RuleFinding[],
+  base: string | undefined,
+  head: string | undefined,
+): AllowFileResult {
+  const baseTexts = new Set(parseAllowFile(base ?? "").map((entry) => entry.text));
+  // An entry whose text was already in the base file is old and counts for nothing.
+  const newEntries = parseAllowFile(head ?? "").filter((entry) => !baseTexts.has(entry.text));
+  const entryOfFinding = assignEntries(findings, newEntries.filter(hasReason));
+  return {
+    findings: findings.filter((_, index) => !entryOfFinding.has(index)),
+    allowed: findings.flatMap((finding, index): readonly AllowedFinding[] => {
+      const entry = entryOfFinding.get(index);
+      return entry
+        ? [{ finding, reason: entry.reason, source: { type: "allow-file", line: entry.line } }]
+        : [];
+    }),
+    missingReasons: newEntries
+      .filter((entry) => !hasReason(entry))
+      .map((entry) => ({
+        kind: "allow-missing-reason",
+        path: ALLOW_FILE_PATH,
+        line: entry.line,
+        source: "allow-file",
+      })),
+  };
+}
+
+const hasReason = (entry: AllowEntry): entry is EntryWithReason => entry.reason !== undefined;
+
+/** Each entry, in file order, takes the first finding it covers that no earlier entry took. */
+function assignEntries(
+  findings: readonly RuleFinding[],
+  entries: readonly EntryWithReason[],
+): ReadonlyMap<number, EntryWithReason> {
+  const entryOfFinding = new Map<number, EntryWithReason>();
+  for (const entry of entries) {
+    const index = findings.findIndex(
+      (finding, position) => !entryOfFinding.has(position) && covers(entry, finding),
+    );
+    if (index !== -1) {
+      entryOfFinding.set(index, entry);
+    }
+  }
+  return entryOfFinding;
+}
+
+function covers(entry: AllowEntry, finding: RuleFinding): boolean {
+  if (entry.testName === undefined) {
+    return finding.kind === "file-deleted" && finding.path === entry.path;
+  }
+  return (
+    finding.kind === "test-deleted" &&
+    finding.path === entry.path &&
+    finding.testName === entry.testName
+  );
 }
