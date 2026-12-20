@@ -1,3 +1,4 @@
+import { ALLOW_FILE_PATH, applyAllows } from "../allow/index.js";
 import {
   type BadRef,
   type Comparison,
@@ -5,6 +6,7 @@ import {
   type GitFailure,
   type NotAGitRepo,
   readFile,
+  readOptionalFile,
 } from "../git/index.js";
 import {
   type FilePair,
@@ -15,7 +17,7 @@ import {
 } from "../match/index.js";
 import { type ParseFailure, parseTestFile } from "../parse/index.js";
 import { buildReport, type ReportOutcome } from "../report/index.js";
-import { type Finding, rules } from "../rules/index.js";
+import { type RuleFinding, rules } from "../rules/index.js";
 import type { Result } from "../shared/types.js";
 
 export type UsageError = { readonly kind: "usage-error"; readonly argument: string };
@@ -70,17 +72,27 @@ export function run(args: readonly string[], directory: string): Outcome {
   if (!comparison.ok) {
     return { type: "tool-error", error: comparison.error };
   }
+  const parsedPairs: ParsedPair[] = [];
   const files: MatchedFile[] = [];
   for (const pair of pairFiles(comparison.value.changes)) {
     const parsed = parsePair(directory, comparison.value, pair);
     if (!parsed.ok) {
       return { type: "tool-error", error: parsed.error };
     }
+    parsedPairs.push(parsed.value);
     files.push(matchFile(parsed.value));
   }
-  const findings = Object.values(rules).flatMap<Finding>((rule) => rule(files));
-  // Step 5f2 passes the allowed findings from the allow module.
-  return buildReport(comparison.value, findings, []);
+  const ruleFindings = Object.values(rules).flatMap<RuleFinding>((rule) => rule(files));
+  // Read on every run, also when no test file changed: a new entry without a reason must fail it.
+  const baseAllowFile = readOptionalFile(directory, comparison.value.mergeBase, ALLOW_FILE_PATH);
+  const headAllowFile = readOptionalFile(directory, comparison.value.head, ALLOW_FILE_PATH);
+  const { findings, allowed } = applyAllows(
+    ruleFindings,
+    parsedPairs,
+    baseAllowFile,
+    headAllowFile,
+  );
+  return buildReport(comparison.value, findings, allowed);
 }
 
 /** The text after `testdiff: ` on stderr. */
