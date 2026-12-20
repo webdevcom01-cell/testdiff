@@ -1,0 +1,11 @@
+{
+  "exitCode": 0,
+  "findings": [],
+  "allowed": [
+    {
+      "finding": { "kind": "file-deleted", "path": "sum.test.ts" },
+      "reason": "Replaced by the e2e suite in CI",
+      "source": { "type": "allow-file", "line": 1 }
+    }
+  ]
+}

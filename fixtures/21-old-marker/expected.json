@@ -1,0 +1,14 @@
+{
+  "exitCode": 1,
+  "findings": [
+    {
+      "kind": "literal-changed",
+      "path": "form.test.ts",
+      "line": 11,
+      "testName": "accepts a filled form",
+      "matcher": "toBe",
+      "baseExpected": "true",
+      "headExpected": "false"
+    }
+  ]
+}

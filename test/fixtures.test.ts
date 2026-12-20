@@ -34,8 +34,8 @@ const fixtureNames = readdirSync(fixturesDirectory, { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
   .map((entry) => entry.name);
 
-// Step 5g2 adds 15-23.
-const fixtureNumbers = [...numbersFrom(1, 14), ...numbersFrom(24, 49)];
+// Every fixture in INTENT.md: v0.1 and v0.2.
+const fixtureNumbers = numbersFrom(1, 49);
 
 test.each(fixtureNames)("%s", (name) => {
   const expected = readExpected(name);
