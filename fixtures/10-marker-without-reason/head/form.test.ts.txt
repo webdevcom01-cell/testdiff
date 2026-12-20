@@ -1,0 +1,12 @@
+import { expect, it } from "vitest";
+import { validate } from "./form.js";
+
+it("rejects an empty name", () => {
+  expect(validate({ name: "" })).toBe(false);
+});
+
+it("accepts a filled form", () => {
+  const isValid = validate({ name: "Ana" });
+  // testdiff-allow:
+  expect(isValid).toBe(false);
+});

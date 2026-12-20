@@ -1,0 +1,1 @@
+cart.test.ts [cart > returns zero for an empty cart] Covered by total.test.ts
