@@ -34,7 +34,8 @@
                       "**/match/**",
                       "**/rules/**",
                       "**/report/**",
-                      "**/cli/**"
+                      "**/cli/**",
+                      "**/allow/**"
                     ],
                     "message": "shared imports nothing."
                   }
@@ -60,7 +61,8 @@
                       "**/match/**",
                       "**/rules/**",
                       "**/report/**",
-                      "**/cli/**"
+                      "**/cli/**",
+                      "**/allow/**"
                     ],
                     "message": "git may import from shared only."
                   }
@@ -86,7 +88,8 @@
                       "**/match/**",
                       "**/rules/**",
                       "**/report/**",
-                      "**/cli/**"
+                      "**/cli/**",
+                      "**/allow/**"
                     ],
                     "message": "parse may import from shared only."
                   }
@@ -107,7 +110,7 @@
               "options": {
                 "patterns": [
                   {
-                    "group": ["**/rules/**", "**/report/**", "**/cli/**"],
+                    "group": ["**/rules/**", "**/report/**", "**/cli/**", "**/allow/**"],
                     "message": "match may import from shared, parse, git only."
                   }
                 ]
@@ -127,7 +130,13 @@
               "options": {
                 "patterns": [
                   {
-                    "group": ["**/git/**", "**/parse/**", "**/report/**", "**/cli/**"],
+                    "group": [
+                      "**/git/**",
+                      "**/parse/**",
+                      "**/report/**",
+                      "**/cli/**",
+                      "**/allow/**"
+                    ],
                     "message": "rules may import from shared, match only."
                   }
                 ]
@@ -147,7 +156,7 @@
               "options": {
                 "patterns": [
                   {
-                    "group": ["**/parse/**", "**/match/**", "**/cli/**"],
+                    "group": ["**/parse/**", "**/match/**", "**/cli/**", "**/allow/**"],
                     "message": "report may import from shared, rules, git only."
                   },
                   {
@@ -155,6 +164,26 @@
                     "importNamePattern": "Comparison",
                     "invertImportNamePattern": true,
                     "message": "report may import only the Comparison type from git."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/allow/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/git/**", "**/parse/**", "**/report/**", "**/cli/**"],
+                    "message": "allow may import from shared, rules, match only."
                   }
                 ]
               }
