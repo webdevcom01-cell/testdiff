@@ -26,9 +26,10 @@ type ExpectedFinding = { readonly kind: FindingKind; readonly [field: string]: u
 const fixturesDirectory = join(import.meta.dirname, "../fixtures");
 const cliPath = join(import.meta.dirname, "../dist/cli/main.js");
 
-// Only directories: a stray file such as .DS_Store is not a fixture.
+// Only visible directories: a stray file such as .DS_Store, or a hidden directory such as the
+// .claude/ that Claude Code can create, is not a fixture.
 const fixtureNames = readdirSync(fixturesDirectory, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
+  .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
   .map((entry) => entry.name);
 
 // Step 5 (v0.2) extends this list with 9-13 and 15-23.
