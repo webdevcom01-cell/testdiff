@@ -79,7 +79,8 @@ export function run(args: readonly string[], directory: string): Outcome {
     files.push(matchFile(parsed.value));
   }
   const findings = Object.values(rules).flatMap<Finding>((rule) => rule(files));
-  return buildReport(comparison.value, findings);
+  // Step 5f2 passes the allowed findings from the allow module.
+  return buildReport(comparison.value, findings, []);
 }
 
 /** The text after `testdiff: ` on stderr. */

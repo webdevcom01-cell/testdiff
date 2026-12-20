@@ -11,7 +11,7 @@ import type {
 export type RuleFinding =
   FileDeleted | TestDeleted | TestDisabled | OnlyAdded | ExpectCountDecreased | LiteralChanged;
 
-export type Finding = RuleFinding;
+export type Finding = RuleFinding | AllowMissingReason;
 
 export type AllowMissingReason = {
   readonly kind: "allow-missing-reason";
@@ -84,9 +84,12 @@ export type LiteralChanged = {
 export type FindingKind = Finding["kind"];
 export type FindingOf<K extends FindingKind> = Extract<Finding, { readonly kind: K }>;
 
-/** A finding kind without a rule, or a rule returning the wrong kind, fails to compile. */
+/**
+ * A rule finding kind without a rule, or a rule returning the wrong kind, fails to compile.
+ * `allow-missing-reason` has no rule: it comes from allow, not from a rule.
+ */
 export type Rules = {
-  readonly [K in FindingKind]: (files: readonly MatchedFile[]) => readonly FindingOf<K>[];
+  readonly [K in RuleFinding["kind"]]: (files: readonly MatchedFile[]) => readonly FindingOf<K>[];
 };
 
 export const rules: Rules = {
