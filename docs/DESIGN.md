@@ -593,7 +593,7 @@ All answered on 2026-12-17; A7 was extended on 2026-12-18. The rules themselves 
 
 ## 6. Known limitations
 
-Each item states the behaviour in one sentence. Step 4 will check them on real repositories.
+Each item states the behaviour in one sentence. In Step 4 (2026-12-20), testdiff ran over the full history of testdiff and serbian-validators-mcp without an exit 2, and a text search of the serbian-validators-mcp tests found none of these patterns. Not searched: duplicate test titles, identical non-function callbacks, very deep nesting, `safe.directory`, and literal versus computed titles.
 
 - Tests written through a custom test function, such as `const myTest = test.extend(...)` then `myTest(...)`, are not recognised.
 - Renamed imports, such as `import { test as t }`, are not recognised; neither is a computed property such as `it["skip"]`.
