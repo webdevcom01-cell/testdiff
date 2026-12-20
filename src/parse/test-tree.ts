@@ -73,7 +73,7 @@ function findTestNodes(node: SyntaxNode, text: SourceText): readonly TestNode[] 
   };
   const testNode: TestNode =
     chain.type === "test"
-      ? { type: "test", ...shared, body: readBody(callback, text) }
+      ? { type: "test", ...shared, endLine: endLineOf(call), body: readBody(callback, text) }
       : {
           type: "describe",
           ...shared,
@@ -199,6 +199,10 @@ function isFunction(
   node: Argument,
 ): node is Extract<Argument, { type: "FunctionExpression" | "ArrowFunctionExpression" }> {
   return node.type === "FunctionExpression" || node.type === "ArrowFunctionExpression";
+}
+
+function endLineOf(call: CallExpression): number {
+  return call.loc?.end.line ?? lineOf(call);
 }
 
 function readTitle(title: Argument, normalize: Normalize): string {

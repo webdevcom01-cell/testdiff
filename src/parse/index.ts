@@ -1,5 +1,6 @@
 import { type ParserPlugin, parse } from "@babel/parser";
 import type { NonEmpty, RepoPath, Result } from "../shared/types.js";
+import { readMarkers } from "./markers.js";
 import { buildTestTree } from "./test-tree.js";
 
 export type ParseFailure = {
@@ -10,7 +11,19 @@ export type ParseFailure = {
   readonly message: string;
 };
 
-export type TestFile = { readonly path: RepoPath; readonly nodes: readonly TestNode[] };
+export type TestFile = {
+  readonly path: RepoPath;
+  readonly nodes: readonly TestNode[];
+  readonly markers: readonly Marker[];
+};
+
+export type Marker = {
+  readonly line: number;
+  /** The whole comment, trimmed. */
+  readonly text: string;
+  readonly reason: string | undefined;
+  readonly ownLine: boolean;
+};
 
 export type TestNode = DescribeBlock | TestCase;
 
@@ -26,6 +39,8 @@ export type TestCase = {
   readonly type: "test";
   readonly title: string;
   readonly line: number;
+  /** The last line of its call. */
+  readonly endLine: number;
   readonly modifiers: readonly Modifier[];
   readonly body: TestBody;
 };
@@ -119,7 +134,10 @@ function parseWith(
       plugins: [...plugins],
       sourceType: sourceTypeFor(extension),
     });
-    return { ok: true, value: { path, nodes: buildTestTree(source, file) } };
+    return {
+      ok: true,
+      value: { path, nodes: buildTestTree(source, file), markers: readMarkers(source, file) },
+    };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const { line, column } = errorPosition(error);
