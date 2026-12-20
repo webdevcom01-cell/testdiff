@@ -3,10 +3,12 @@ import type {
   AllowedFinding,
   AllowMissingReason,
   ExpectCountDecreased,
+  Finding,
   LiteralChanged,
   RuleFinding,
   TestDisabled,
 } from "../rules/index.js";
+import type { RepoPath } from "../shared/types.js";
 
 export type AllowEntry = {
   /** 1-based line number in the allow file; ignored lines are counted too. */
@@ -65,7 +67,8 @@ export type AllowFileResult = {
   readonly missingReasons: readonly AllowMissingReason[];
 };
 
-const ALLOW_FILE_PATH = ".testdiff-allow";
+/** The allow file, at the repo root. */
+export const ALLOW_FILE_PATH = ".testdiff-allow" as RepoPath;
 
 type EntryWithReason = AllowEntry & { readonly reason: string };
 
@@ -263,4 +266,30 @@ function markerForLine(
     markers.find((marker) => !marker.ownLine && marker.line === line) ??
     markers.find((marker) => marker.ownLine && marker.line === line - 1)
   );
+}
+
+export type AllowResult = {
+  /** The findings that nothing allowed, then the missing reasons of markers and of entries. */
+  readonly findings: readonly Finding[];
+  /** The findings that a marker allowed, then those that an allow file entry allowed. */
+  readonly allowed: readonly AllowedFinding[];
+};
+
+/**
+ * `baseAllowFile` and `headAllowFile` are the text of `.testdiff-allow` at the merge-base and at
+ * HEAD, as for `applyAllowFile`. Markers and entries cover disjoint kinds, so the order of the two
+ * steps does not change the result.
+ */
+export function applyAllows(
+  findings: readonly RuleFinding[],
+  files: readonly ParsedPair[],
+  baseAllowFile: string | undefined,
+  headAllowFile: string | undefined,
+): AllowResult {
+  const byMarkers = applyMarkers(findings, files);
+  const byAllowFile = applyAllowFile(byMarkers.findings, baseAllowFile, headAllowFile);
+  return {
+    findings: [...byAllowFile.findings, ...byMarkers.missingReasons, ...byAllowFile.missingReasons],
+    allowed: [...byMarkers.allowed, ...byAllowFile.allowed],
+  };
 }
