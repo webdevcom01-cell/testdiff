@@ -1,6 +1,6 @@
-# testdiff: design for v0.1
+# testdiff: design
 
-Implements the v0.1 part of [INTENT.md](INTENT.md). Section 4 records the tool decisions, section 5 records the resolved INTENT questions, and section 6 records the known limitations.
+Implements [INTENT.md](INTENT.md). Sections 1-3 describe v0.1, section 4 records the tool decisions, section 5 records the resolved INTENT questions, section 6 records the known limitations, and section 7 describes the v0.2 allow mechanism and what it changes in sections 1 and 2.
 
 ## 1. Modules and boundaries
 
@@ -609,3 +609,135 @@ Each item states the behaviour in one sentence. In Step 4 (2026-12-20), testdiff
 - A test file that becomes a symlink is read as the text of the link's target path, not as the target's code.
 - A repository that git refuses to open, for example because of `safe.directory` ownership checks, is reported as `not-a-git-repo`.
 - The minimum git version is not determined: `rev-parse` with `--end-of-options` works on git 2.34 and later; older versions are untested.
+
+## 7. v0.2: allow mechanism
+
+Decided on 2026-12-20. The rules themselves are in INTENT.md. This section lists under "Changes to sections 1 and 2" what v0.2 changes there; everything else in sections 1-3 stays.
+
+### Module `allow`
+
+A seventh module. It takes the findings from `rules`, the markers from `parse` and the text of `.testdiff-allow`, and returns the findings that are not allowed and the allowed ones. It has no I/O. `cli` calls it after `rules` and before `report`. It imports types only from `rules` and `match`, and only `cli` imports it. Biome's `noRestrictedImports` enforces both directions.
+
+```text
+         |  rules                  -> findings
+         |  git.readOptionalFile   -> .testdiff-allow at the merge-base and at HEAD
+         |  allow.applyAllows      -> findings that are not allowed + allowed findings
+         |  report.buildReport     -> report
+```
+
+`.testdiff-allow` is read on every run, even when no test file changed, because a new entry without a reason must still fail the run.
+
+### Markers
+
+- **Source:** the parser's comment list. A marker is a `//` line comment whose text, after leading whitespace, starts with `testdiff-allow:`. Text inside a string is not a comment, so it is never a marker. Block comments, including `{/* */}` in JSX, are not markers.
+- **Reason:** the text after the colon, trimmed. Empty after trimming means no reason. A second comment line below is not part of the reason.
+- **Own line or trailing:** a marker is on its own line when only whitespace precedes it on that line; otherwise it is trailing.
+- **Line rule:** a marker covers a finding whose `line` is `L` when it is a trailing comment on line `L`, or an own-line comment on line `L - 1`. A trailing comment on line `L - 1` covers only line `L - 1`.
+- **Test rule:** a marker that covers a test's start line by the line rule also covers every finding whose `line` lies in that test's span, from its start line to its `endLine`, in the head file. Coverage is by span, never by `testName`, because `testName` is not unique.
+- **`describe`:** a marker on or above a `describe` covers only the findings on that `describe`'s line, that is `test-disabled` with `appliedTo: "describe"`. It does not cover findings inside the tests of that `describe`, and a marker above a test does not cover a `test-disabled` that comes from its `describe`.
+- **Multi-line `expect`:** covered only by a marker on or above its first line, the line that `literal-changed` reports.
+- **Kinds:** a marker never covers `file-deleted`, `test-deleted` or `only-added`.
+
+### Allow file
+
+- **Normalising:** a leading UTF-8 BOM is removed, then a trailing `\r` and trailing whitespace on each line. A line that is then empty is ignored.
+- **Syntax:** `<path> <reason>` or `<path> [<test name>] <reason>`. The path ends at the first space. The test name starts with `[` after the path and its space, and ends at the first `]` that is followed by a space or the end of the line.
+- **Matching:** the path is compared with the finding's `path` and the test name with its `testName`, both exactly. For a `test-deleted` in a renamed file, that is the path at HEAD, not `basePath`; for `file-deleted` it is the path at the merge-base, as in the report.
+- **Kinds:** a path-only entry covers only `file-deleted`; an entry with a test name covers only `test-deleted`.
+- **One deletion per entry:** each counted entry allows at most one finding. Entries, in file order, take matching findings in report order.
+
+### New or old
+
+A marker or entry counts only if its text is new. A marker is old when a marker with identical text existed anywhere in the paired base file, which is the old path for a renamed file; in an added test file every marker is new. An entry is old when an identical entry existed anywhere in the base `.testdiff-allow`. Text means the trimmed comment for a marker and the normalised line for an entry.
+
+A rule that pairs identical texts one to one in source order was rejected, because an unchanged old marker can then count as new. Example: at the base, `// testdiff-allow: intentional` stands above test A. The branch changes a literal in A and adds the same text above test C, earlier in the file. Source order pairs C's copy with the base marker, so A's old marker counts as new and allows A's new finding.
+
+The cost: a new marker or entry that repeats an old text exactly does not count, and the author has to write a different reason.
+
+### Missing reason
+
+Every new marker or entry without a reason gives `allow-missing-reason`, even when it matches no finding, and it allows nothing: the original finding stays in `findings` next to the `allow-missing-reason`. `allow-missing-reason` itself can never be allowed.
+
+### Changes to sections 1 and 2
+
+- **Modules:** `allow` joins the table in section 1.
+- **parse:** `TestFile` gains `markers`, and `TestCase` gains `endLine`, the last line of its call.
+
+```ts
+type Marker = {
+  readonly line: number;
+  /** The whole comment, trimmed. */
+  readonly text: string;
+  readonly reason: string | undefined;
+  readonly ownLine: boolean;
+};
+```
+
+- **git:** `readOptionalFile` takes the same arguments as `readFile` and returns `undefined` when the path does not exist at that commit.
+- **rules and Finding:** `rules` keeps producing the six v0.1 kinds, and `Rules` is mapped over those kinds only. Mapped over every `Finding` kind, it would require a rule for `allow-missing-reason`.
+
+```ts
+type RuleFinding =
+  | FileDeleted
+  | TestDeleted
+  | TestDisabled
+  | OnlyAdded
+  | ExpectCountDecreased
+  | LiteralChanged;
+
+type AllowMissingReason = {
+  readonly kind: "allow-missing-reason";
+  /** The test file, or `.testdiff-allow`. */
+  readonly path: string;
+  readonly line: number;
+  readonly source: "marker" | "allow-file";
+};
+
+type Finding = RuleFinding | AllowMissingReason;
+
+type Rules = {
+  readonly [K in RuleFinding["kind"]]: (files: readonly MatchedFile[]) => readonly FindingOf<K>[];
+};
+
+type AllowSource =
+  | { readonly type: "marker"; readonly path: string; readonly line: number }
+  | { readonly type: "allow-file"; readonly line: number };
+
+type AllowedFinding = {
+  /** `allow-missing-reason` can never be allowed. */
+  readonly finding: RuleFinding;
+  /** Never empty. */
+  readonly reason: string;
+  readonly source: AllowSource;
+};
+
+type Report<F extends readonly Finding[] = readonly Finding[]> = {
+  readonly schemaVersion: 1;
+  readonly base: { readonly ref: string; readonly mergeBase: string };
+  readonly head: { readonly commit: string };
+  readonly findings: F;
+  readonly allowed: readonly AllowedFinding[];
+};
+```
+
+- **Report:** `allowed` is always present, empty when nothing is allowed, and sorted by its `finding` with the same order as `findings`. In `findings`, `allow-missing-reason` sorts like every other finding: by `path`, then `line`, then `kind`. Two of them never share `path` and `line`, because a line holds at most one line comment and the allow file has one entry per line, so the order is fully determined.
+- **Exit code:** `ReportOutcome` keeps `clean` and `findings`. Exit 0 when `findings` is empty, whatever `allowed` holds, so `ExitCodes` does not change.
+
+New report fields:
+
+| Field | Meaning |
+|---|---|
+| `allowed` | Allowed findings, each with `finding`, `reason` and `source` |
+| `source` | In `allowed`: the marker's path and line, or the allow file line. In `allow-missing-reason`: `marker` or `allow-file` |
+| `reason` | The reason text, trimmed |
+
+### Limitations
+
+- Paths with spaces and test names containing `] ` cannot be written in the allow file, and a path-only reason that starts with `[` is read as a test name.
+- A new marker without a reason whose text already existed in the base file is not reported as `allow-missing-reason`. It allows nothing either way.
+- An entry that matches no finding is silent. The deletion it was meant for stays in `findings`, so the run still fails.
+
+### Tests
+
+- Fixtures 9-13 and 15-23, and the test that locks the fixture set covers all 49.
+- Unit tests for every rule in this section, with the rejected pairing example above as a regression test.
