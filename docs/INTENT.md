@@ -48,12 +48,13 @@ Any test that is disabled at HEAD, whether newly disabled or already disabled at
 - **Literals:** strings, numbers, booleans, `null`, `undefined`, and objects or arrays made only of literals, for any matcher. Snapshots are excluded.
 - **Expect count:** every `expect` call written lexically inside the test function counts, including nested callbacks and helpers defined inside the test. Helpers defined outside the test do not count. `expect.soft(...)` counts as an `expect` call.
 
-### Allow marker (everything except deletions)
+### Allow marker (everything except deletions and `only-added`)
 
 `// testdiff-allow: <reason>`
 
 - Goes on the changed line or the line directly above it. On or directly above a test, it covers every finding in that test.
-- Counts only if it was added or edited since the merge-base. An old marker cannot excuse a later change.
+- Counts only if its text is new: if a marker with identical text existed in that file at the merge-base, even on another line, it does not count. An old marker cannot excuse a later change.
+- Never covers `only-added`: a committed `.only` cannot be allowed.
 - An allowed finding stays in the report with its reason and does not cause exit 1.
 - A marker without a reason allows nothing: the original finding stands, and `allow-missing-reason` is reported too.
 
@@ -68,7 +69,8 @@ src/cart.test.ts [cart > applies coupon] Coupons were removed
 
 - Path only covers `file-deleted`. Path plus test name covers `test-deleted` for that one test; a path-only entry does not cover it.
 - The square brackets are literal. The test name is the `describe` chain and title joined with ` > `. Path and test name must match the report exactly.
-- An entry counts only if its line was added or edited since the merge-base. An entry already there at the merge-base, even if moved to another line, never approves a deletion.
+- An entry counts only if its text is new: an entry already there at the merge-base, even if moved to another line, never approves a deletion. Editing its reason makes it new.
+- Each entry allows at most one deletion.
 - An allowed deletion stays in the report with its reason and does not cause exit 1.
 - An entry without a reason allows nothing: the deletion stands, and `allow-missing-reason` is reported too.
 - New entries that match no deletion have no effect. Blank lines are ignored.
