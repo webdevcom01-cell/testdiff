@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import type { ToolError } from "../src/cli/index.js";
@@ -89,6 +89,19 @@ test("the report header holds the full merge-base and HEAD hashes", () => {
 
   expect(report.base.mergeBase).toBe(git(workspace, "merge-base", "main", "HEAD").trimEnd());
   expect(report.head.commit).toBe(git(workspace, "rev-parse", "HEAD").trimEnd());
+});
+
+test("an uncaught exception exits 2 with empty stdout and an unexpected-error message", () => {
+  const workspace = buildWorkspace(join(fixturesDirectory, "03-expect-removed"));
+  // Delete the head blob of the compared file, so reading it fails inside the CLI.
+  const blob = git(workspace, "rev-parse", "HEAD:cart.test.ts").trimEnd();
+  rmSync(join(workspace.directory, ".git", "objects", blob.slice(0, 2), blob.slice(2)));
+
+  const { status, stdout, stderr } = runCli(workspace);
+
+  expect(status).toBe(2);
+  expect(stdout).toBe("");
+  expect(stderr).toContain("testdiff: unexpected error: ");
 });
 
 test("the fixture set is exactly the v0.1 fixtures", () => {
