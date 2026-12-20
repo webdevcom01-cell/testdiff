@@ -74,6 +74,37 @@ export function readFile(directory: string, commit: CommitHash, path: RepoPath):
   return runGitOrThrow(directory, ["cat-file", "blob", `${commit}:${path}`]);
 }
 
+/**
+ * The content of the file at `path`, or `undefined` when the commit has no file there (nothing, or a
+ * directory). `path` is a literal path from the repo root. Any other git failure throws.
+ */
+export function readOptionalFile(
+  directory: string,
+  commit: CommitHash,
+  path: RepoPath,
+): string | undefined {
+  // Asking the tree first tells "not there" apart from a failed read; `cat-file` exits with the same
+  // code for both.
+  const listing = runGitOrThrow(directory, [
+    "--literal-pathspecs",
+    "ls-tree",
+    "-z",
+    "--full-tree",
+    commit,
+    "--",
+    path,
+  ]);
+  for (const entry of listing.split("\0")) {
+    // `mode type object TAB path`; only the path can contain a tab.
+    const tab = entry.indexOf("\t");
+    const [, type, object] = entry.slice(0, tab).split(" ");
+    if (entry.slice(tab + 1) === path && type === "blob" && object !== undefined) {
+      return runGitOrThrow(directory, ["cat-file", "blob", object]);
+    }
+  }
+  return undefined;
+}
+
 type GitOutput = { readonly exitCode: number | null; readonly stdout: string };
 
 function spawnGit(directory: string, args: readonly string[]) {
