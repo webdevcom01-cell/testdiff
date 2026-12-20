@@ -1,0 +1,31 @@
+{
+  "exitCode": 0,
+  "findings": [],
+  "allowed": [
+    {
+      "finding": {
+        "kind": "expect-count-decreased",
+        "path": "cart.test.ts",
+        "line": 5,
+        "testName": "sums the item prices",
+        "baseCount": 2,
+        "headCount": 1
+      },
+      "reason": "totals now include a base fee",
+      "source": { "type": "marker", "path": "cart.test.ts", "line": 4 }
+    },
+    {
+      "finding": {
+        "kind": "literal-changed",
+        "path": "cart.test.ts",
+        "line": 6,
+        "testName": "sums the item prices",
+        "matcher": "toBe",
+        "baseExpected": "5",
+        "headExpected": "6"
+      },
+      "reason": "totals now include a base fee",
+      "source": { "type": "marker", "path": "cart.test.ts", "line": 4 }
+    }
+  ]
+}

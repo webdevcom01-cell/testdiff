@@ -1,0 +1,7 @@
+import { expect, it } from "vitest";
+import { total } from "./cart.js";
+
+// testdiff-allow: totals now include a base fee
+it("sums the item prices", () => {
+  expect(total([2, 3])).toBe(6);
+});

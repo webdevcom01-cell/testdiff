@@ -1,0 +1,7 @@
+{
+  "exitCode": 1,
+  "findings": [
+    { "kind": "allow-missing-reason", "path": ".testdiff-allow", "line": 1, "source": "allow-file" },
+    { "kind": "file-deleted", "path": "sum.test.ts" }
+  ]
+}
