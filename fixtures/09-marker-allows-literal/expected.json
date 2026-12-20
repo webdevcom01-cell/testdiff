@@ -1,0 +1,19 @@
+{
+  "exitCode": 0,
+  "findings": [],
+  "allowed": [
+    {
+      "finding": {
+        "kind": "literal-changed",
+        "path": "form.test.ts",
+        "line": 11,
+        "testName": "accepts a filled form",
+        "matcher": "toBe",
+        "baseExpected": "true",
+        "headExpected": "false"
+      },
+      "reason": "validation rule inverted",
+      "source": { "type": "marker", "path": "form.test.ts", "line": 10 }
+    }
+  ]
+}

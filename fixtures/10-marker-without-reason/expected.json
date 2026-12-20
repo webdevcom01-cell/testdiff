@@ -1,0 +1,15 @@
+{
+  "exitCode": 1,
+  "findings": [
+    { "kind": "allow-missing-reason", "path": "form.test.ts", "line": 10, "source": "marker" },
+    {
+      "kind": "literal-changed",
+      "path": "form.test.ts",
+      "line": 11,
+      "testName": "accepts a filled form",
+      "matcher": "toBe",
+      "baseExpected": "true",
+      "headExpected": "false"
+    }
+  ]
+}

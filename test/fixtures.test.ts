@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import type { ToolError } from "../src/cli/index.js";
 import type { GitFailure } from "../src/git/index.js";
 import type { Report } from "../src/report/index.js";
-import type { FindingKind } from "../src/rules/index.js";
+import type { AllowedFinding, FindingKind } from "../src/rules/index.js";
 import { buildWorkspace, git, type Setup, type Workspace } from "./support/git-repo.js";
 
 /** The content of `expected.json`. */
@@ -13,6 +13,8 @@ type Expected = {
   readonly exitCode: 0 | 1 | 2;
   /** In report order. Fields other than `kind` are checked only when given. */
   readonly findings: readonly ExpectedFinding[];
+  /** In report order and compared exactly. When not given, `allowed` must be empty. */
+  readonly allowed?: readonly AllowedFinding[];
   readonly args?: readonly string[];
   /** Required when `exitCode` is 2. */
   readonly errorKind?: ToolError["kind"];
@@ -32,8 +34,8 @@ const fixtureNames = readdirSync(fixturesDirectory, { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
   .map((entry) => entry.name);
 
-// Step 5 (v0.2) extends this list with 9-13 and 15-23.
-const v01FixtureNumbers = [...numbersFrom(1, 8), 14, ...numbersFrom(24, 49)];
+// Step 5g2 adds 15-23.
+const fixtureNumbers = [...numbersFrom(1, 14), ...numbersFrom(24, 49)];
 
 test.each(fixtureNames)("%s", (name) => {
   const expected = readExpected(name);
@@ -54,6 +56,7 @@ test.each(fixtureNames)("%s", (name) => {
   expect(report.schemaVersion).toBe(1);
   expect(sortedKinds(report.findings)).toEqual(sortedKinds(expected.findings));
   expect(report.findings).toMatchObject(expected.findings);
+  expect(report.allowed).toEqual(expected.allowed ?? []);
 });
 
 test("a base ref starting with '-' is bad-ref", () => {
@@ -105,10 +108,10 @@ test("an uncaught exception exits 2 with empty stdout and an unexpected-error me
   expect(stderr).toContain("testdiff: unexpected error: ");
 });
 
-test("the fixture set is exactly the v0.1 fixtures", () => {
+test("the fixture set is exactly the listed fixtures", () => {
   const numbers = fixtureNames.map((name) => Number.parseInt(name, 10)).toSorted((a, b) => a - b);
 
-  expect(numbers).toEqual(v01FixtureNumbers);
+  expect(numbers).toEqual(fixtureNumbers);
 });
 
 function readExpected(name: string): Expected {
