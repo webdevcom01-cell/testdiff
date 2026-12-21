@@ -15,7 +15,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "lint": "biome ci --error-on-warnings",
     "build": "tsc -p tsconfig.build.json",
-    "test": "npm run build && vitest run"
+    "test": "npm run build && vitest run",
+    "prepare": "npm run build"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
@@ -25,5 +26,6 @@
   },
   "dependencies": {
     "@babel/parser": "8.1.8"
-  }
+  },
+  "private": true
 }
