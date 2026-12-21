@@ -509,6 +509,7 @@ Fields of `expected.json`:
 |---|---|---|
 | `exitCode` | Expected exit code | Yes |
 | `findings` | Expected findings in report order: `kind`, plus any other fields to check | Yes |
+| `allowed` | Expected allowed findings in report order, compared exactly (v0.2) | No; when absent, `allowed` must be empty |
 | `args` | CLI arguments | No |
 | `errorKind` | Expected tool error kind on stderr | For exit 2 |
 | `errorReason` | Expected `git-failure` reason on stderr | No |
@@ -519,7 +520,7 @@ Fields of `expected.json`:
 - **Unchanged head:** `head/` may equal `base/`.
 - **Uncommitted files:** `uncommitted/` overlays files on the working tree after the `main-later/` step; it cannot express a deleted file.
 - **Fixture 42:** commits a harmless change to the same test file on the branch, so that the file is compared and read; only then does the uncommitted `.skip` prove that uncommitted changes are ignored.
-- **Assertions:** exit code and the exact list of finding kinds, so an extra finding fails the test. `expected.json` may also give any other finding fields to check. For exit 2 the test requires empty stdout and the expected error on stderr.
+- **Assertions:** exit code and the exact list of finding kinds, so an extra finding fails the test. `expected.json` may also give any other finding fields to check. `allowed` is compared exactly, and must be empty when `expected.json` does not give it, so an unexpected allowance fails the test. For exit 2 the test requires empty stdout and the expected error on stderr.
 - **No repo:** fixture 43 sets a flag in `expected.json` to copy `base/` without creating a git repo.
 - **No common ancestor:** fixture 46 sets a flag to commit `head/` on a branch with its own root commit.
 - **No commits:** fixture 47 sets a flag to create the git repo and copy `base/` into it without committing anything. `head/` is not used.
@@ -627,6 +628,8 @@ A seventh module. It takes the findings from `rules`, the markers from `parse` a
 
 `.testdiff-allow` is read on every run, even when no test file changed, because a new entry without a reason must still fail the run.
 
+`applyAllows(findings, files, baseAllowFile, headAllowFile)` applies the markers first, then the allow file to the findings the markers did not allow. Markers and entries cover disjoint kinds, so the order does not change the result. The module also exports `ALLOW_FILE_PATH`, which `cli` uses to read the file, and the steps it is built from: `parseAllowFile`, `applyAllowFile` and `applyMarkers`.
+
 ### Markers
 
 - **Source:** the parser's comment list. A marker is a `//` line comment whose text, after leading whitespace, starts with `testdiff-allow:`. Text inside a string is not a comment, so it is never a marker. Block comments, including `{/* */}` in JSX, are not markers.
@@ -637,18 +640,19 @@ A seventh module. It takes the findings from `rules`, the markers from `parse` a
 - **`describe`:** a marker on or above a `describe` covers only the findings on that `describe`'s line, that is `test-disabled` with `appliedTo: "describe"`. It does not cover findings inside the tests of that `describe`, and a marker above a test does not cover a `test-disabled` that comes from its `describe`.
 - **Multi-line `expect`:** covered only by a marker on or above its first line, the line that `literal-changed` reports.
 - **Kinds:** a marker never covers `file-deleted`, `test-deleted` or `only-added`.
+- **Several markers:** when more than one marker covers a finding, its reason and source come from the first of: a trailing marker on its line, an own-line marker on the line above, then by the test rule a trailing marker on the test's start line, an own-line marker above the test.
 
 ### Allow file
 
 - **Normalising:** a leading UTF-8 BOM is removed, then a trailing `\r` and trailing whitespace on each line. A line that is then empty is ignored.
-- **Syntax:** `<path> <reason>` or `<path> [<test name>] <reason>`. The path ends at the first space. The test name starts with `[` after the path and its space, and ends at the first `]` that is followed by a space or the end of the line.
+- **Syntax:** `<path> <reason>` or `<path> [<test name>] <reason>`. The path ends at the first space. The test name starts with `[` right after the path and its single space, and ends at the first `]` that is followed by a space or the end of the line. A `[` without such a `]` is part of the reason. Leading whitespace is kept, so an indented line matches nothing: indented with spaces its path is empty, indented with a tab the tab is part of its path.
 - **Matching:** the path is compared with the finding's `path` and the test name with its `testName`, both exactly. For a `test-deleted` in a renamed file, that is the path at HEAD, not `basePath`; for `file-deleted` it is the path at the merge-base, as in the report.
 - **Kinds:** a path-only entry covers only `file-deleted`; an entry with a test name covers only `test-deleted`.
-- **One deletion per entry:** each counted entry allows at most one finding. Entries, in file order, take matching findings in report order.
+- **One deletion per entry:** each counted entry allows at most one finding. Entries, in file order, take matching findings in report order. `cli` passes the findings in the order `rules` returns them; for deletions with the same path and test name that is base source order, which is also report order, because the report breaks such ties by `baseLine`. `test/cli-allow.test.ts` pins this.
 
 ### New or old
 
-A marker or entry counts only if its text is new. A marker is old when a marker with identical text existed anywhere in the paired base file, which is the old path for a renamed file; in an added test file every marker is new. An entry is old when an identical entry existed anywhere in the base `.testdiff-allow`. Text means the trimmed comment for a marker and the normalised line for an entry.
+A marker or entry counts only if its text is new. A marker is old when a marker with identical text existed anywhere in the paired base file, which is the old path for a renamed file; in an added test file every marker is new. An entry is old when an identical entry existed anywhere in the base `.testdiff-allow`. Text means the comment's text after `//`, trimmed, for a marker, so `//testdiff-allow: x` and `// testdiff-allow: x` are the same text, and the normalised line for an entry.
 
 A rule that pairs identical texts one to one in source order was rejected, because an unchanged old marker can then count as new. Example: at the base, `// testdiff-allow: intentional` stands above test A. The branch changes a literal in A and adds the same text above test C, earlier in the file. Source order pairs C's copy with the base marker, so A's old marker counts as new and allows A's new finding.
 
@@ -666,14 +670,14 @@ Every new marker or entry without a reason gives `allow-missing-reason`, even wh
 ```ts
 type Marker = {
   readonly line: number;
-  /** The whole comment, trimmed. */
+  /** The comment's text after `//`, trimmed. */
   readonly text: string;
   readonly reason: string | undefined;
   readonly ownLine: boolean;
 };
 ```
 
-- **git:** `readOptionalFile` takes the same arguments as `readFile` and returns `undefined` when the path does not exist at that commit.
+- **git:** `readOptionalFile` takes the same arguments as `readFile` and returns `undefined` when the path does not exist at that commit or is not a file, such as a directory or a submodule. A symlink gives the text of its target path, as for test files in section 6. Any other git failure throws, which `cli` reports as exit 2, the same as `readFile`.
 - **rules and Finding:** `rules` keeps producing the six v0.1 kinds, and `Rules` is mapped over those kinds only. Mapped over every `Finding` kind, it would require a rule for `allow-missing-reason`.
 
 ```ts
@@ -736,8 +740,9 @@ New report fields:
 - Paths with spaces and test names containing `] ` cannot be written in the allow file, and a path-only reason that starts with `[` is read as a test name.
 - A new marker without a reason whose text already existed in the base file is not reported as `allow-missing-reason`. It allows nothing either way.
 - An entry that matches no finding is silent. The deletion it was meant for stays in `findings`, so the run still fails.
+- A `.testdiff-allow` that is a symlink is read as the text of its target path, never as the target file's entries. When the symlink is new and the target path has no space, that text is an entry without a reason, so the run gives `allow-missing-reason` and exits 1.
 
 ### Tests
 
-- Fixtures 9-13 and 15-23, and the test that locks the fixture set covers all 49.
+- Fixtures 9-13 and 15-23, and the test that locks the fixture set covers all 49. Every fixture that exits 0 or 1 also checks `allowed` (section 3).
 - Unit tests for every rule in this section, with the rejected pairing example above as a regression test.
