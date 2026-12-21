@@ -105,17 +105,17 @@ A test whose title and body both change is reported as `test-deleted`, because n
 
 An item marked with both versions must hold in each, for that version's fixtures and finding kinds.
 
-- [ ] **v0.1, v0.2** Every fixture below has an automated test that checks the finding kinds and the exit code
-- [ ] **v0.1, v0.2** Each finding kind in the table above has at least one test that reports it
+- [x] **v0.1, v0.2** Every fixture below has an automated test that checks the finding kinds and the exit code
+- [x] **v0.1, v0.2** Each finding kind in the table above has at least one test that reports it
 - [x] **v0.1** The base defaults to `main`, can be overridden, and is compared from the merge-base: later commits on the base branch cause no findings
 - [x] **v0.1** Uncommitted changes do not affect the result
 - [x] **v0.1** `.skip` or `expect` inside a comment or string causes no finding
-- [ ] **v0.2** A marker or allow file entry already present at the merge-base does not allow a new finding
-- [ ] **v0.2** A new allow file entry without a reason is reported as `allow-missing-reason` and exits 1
+- [x] **v0.2** A marker or allow file entry already present at the merge-base does not allow a new finding
+- [x] **v0.2** A new allow file entry without a reason is reported as `allow-missing-reason` and exits 1
 - [x] **v0.1** "Not a git repo", "bad ref", "parse failure", `usage-error` and `git-failure` each exit 2 with a message on stderr and empty stdout
 - [x] **v0.1** stdout is valid JSON on exit 0 and exit 1
 
-Step 4 (2026-12-20) confirmed the v0.1 items. The two items marked v0.1, v0.2 hold for v0.1 and are checked once they also hold for v0.2.
+Step 4 (2026-12-20) confirmed the v0.1 items. Step 5h (2026-12-21) confirmed the v0.2 items: `test/fixtures.test.ts` runs all 49 fixtures and locks the set; `allow-missing-reason` is reported by fixtures 10 and 15; old markers and entries are fixtures 13, 17 and 21; a new entry without a reason is fixture 15.
 
 ## Fixtures
 
